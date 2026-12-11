@@ -1,0 +1,300 @@
+import {
+  createDataHost,
+  createImportBatchStore,
+  importBatchTableSql,
+} from "@handijitcom/data/node";
+import type { Database, DataHost } from "@handijitcom/data/node";
+import { createUndoStack } from "@handijitcom/data/sqlite";
+import type { UndoStack } from "@handijitcom/data/sqlite";
+import {
+  createOpCaller,
+  recordChannels,
+  recordTable,
+  recordTableName,
+} from "@handijitcom/engine-kit";
+import type {
+  EngineKitTexts,
+  FieldMap,
+  RecordDefinition,
+  TextRef,
+} from "@handijitcom/engine-kit";
+
+import { createEngineContext } from "./engine-context";
+import type { EngineContext } from "./engine-context";
+import { ENGINE_KIT_SCHEMA_STEPS } from "./engine-kit-schema";
+import {
+  defineEngineModule,
+  migrateModules,
+  moduleTables,
+} from "./engine-modules";
+import type { EngineModule } from "./engine-modules";
+import type { RecordImportStep } from "./records/record-import";
+import { recordModuleStep } from "./records/record-module-step";
+import { recordOps } from "./records/record-ops";
+import { createRecordRepository } from "./records/record-repository";
+import type { RecordRepository } from "./records/record-repository";
+
+/** An operation table of the data process: one operation per channel. */
+type EngineOperations = Readonly<Record<string, (input?: unknown) => unknown>>;
+
+/** The repositories of an engine's records, made once per open file. */
+type RecordRepositories = {
+  /** The repository of a record of the engine (`TypeError` for a record it does not have). */
+  readonly of: <F extends FieldMap>(
+    definition: RecordDefinition<F>
+  ) => RecordRepository<F>;
+  /** Every record's repository, in the order of the records. */
+  readonly all: readonly RecordRepository[];
+};
+
+/** What the hand-written operations of an engine and of a sector are made over. */
+type EngineWorld = {
+  /** The open file. */
+  readonly db: Database;
+  readonly context: EngineContext;
+  /** The file's undo stack: every record write is one step of it. */
+  readonly undo: UndoStack;
+  readonly repositories: RecordRepositories;
+};
+
+/** A sector package's data part (`src/sector/data.ts`): its tables and its own operations. */
+type SectorData = {
+  /** Its migration modules (`defineSectorModule`), migrated after the engine's. */
+  readonly modules?: readonly EngineModule[];
+  /** Its own operations; a channel name the engine already has is refused. */
+  readonly operations?: (world: EngineWorld) => EngineOperations;
+};
+
+/** Options of `createEngineDataHost`. */
+type EngineDataHostOptions = {
+  /** The engine (`ENGINE`): its catalog short name (the file `<name>.db`) and its tables' prefix. */
+  engine: { readonly name: string; readonly prefix: string };
+  /** The engine's migration modules (`defineRecordsModule` and its own). */
+  modules: readonly EngineModule[];
+  /** The engine's records (`defineRecord`); their tables are in `modules`. */
+  records: readonly RecordDefinition[];
+  /** The engine's hand-written operations. */
+  operations?: (world: EngineWorld) => EngineOperations;
+  /** The program's sector package, if it has one. */
+  sector?: SectorData;
+  /** Whether the program turned a module on (`isModuleOn`); a record of a module off is refused. */
+  isModuleOn?: (module: string) => boolean;
+  /** The database file's name in the data folder. Default `<engine.name>.db`. */
+  databaseFile?: string;
+  /** A text as the user reads it: a term key resolved (an export's headers, a print). */
+  text?: (ref: TextRef) => string;
+  /** The company's time zone, for an exported instant. Default Europe/Istanbul. */
+  timeZone?: string;
+  /** The clock in milliseconds; default `Date.now()`. */
+  now?: () => number;
+  texts?: Partial<EngineKitTexts>;
+};
+
+/** What a backup's manifest says about the data: each record's live rows. */
+type EngineDataSummary = { counts: Readonly<Record<string, number>> };
+
+/** What `defineRecordsModule` takes. */
+type RecordsModuleSpec = {
+  /** The engine's catalog short name; its tables' prefix is `<name>_`. */
+  name: string;
+  /** The records' table prefix, `<name>_`. */
+  prefix: string;
+  records: readonly RecordDefinition[];
+  /** The forward steps after the first, in order. */
+  steps?: readonly string[];
+  /** The modules whose tables the records' tables reference, which migrate first. */
+  after?: readonly string[];
+};
+
+/**
+ * An engine's records as one migration module (`<prefix>…` tables): the records' tables, made
+ * by the first step. A record or a column added later is a new step written by hand (data
+ * contract §10: a migration only goes forward), so the steps given here come after the first.
+ */
+const defineRecordsModule = ({
+  name,
+  prefix,
+  records,
+  steps = [],
+  after,
+}: RecordsModuleSpec): EngineModule =>
+  defineEngineModule({
+    name,
+    layer: "engine",
+    tables: records.map((record) => recordTable(record, prefix)),
+    steps: [
+      records.map((record) => recordModuleStep(record, prefix)).join("\n"),
+      ...steps,
+    ],
+    ...(after === undefined ? {} : { after }),
+  });
+
+/** Adds a table's operations, refusing a channel name that is taken. */
+const addOperations = (
+  into: Record<string, (input?: unknown) => unknown>,
+  operations: EngineOperations,
+  source: string
+): void => {
+  for (const [channel, operation] of Object.entries(operations)) {
+    if (Object.hasOwn(into, channel))
+      throw new TypeError(
+        `createEngineDataHost: the operation "${channel}" of ${source} is there already`
+      );
+    into[channel] = operation;
+  }
+};
+
+const tableExists = (db: Database, table: string): boolean =>
+  db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(table) !== undefined;
+
+/**
+ * An engine's data process (`serveDataProcess(process.parentPort, host)`): `@handijitcom/data`'s
+ * data host, which owns the file (its checks, backups, restore, damage), over the engine's
+ * migration chain, an engine context, one undo stack and one import batch store per open file,
+ * a repository for each record and the operation table: every record's channels (each input
+ * read by its channel's schema first), the engine's hand-written operations and the sector's.
+ *
+ * The file's schema version counts the steps of the chain, so a step added to a module is a
+ * schema change the host backs the file up before; the chain is also brought up to date at
+ * every open (a step of `@handijitcom/data`'s own tables).
+ */
+const createEngineDataHost = ({
+  engine,
+  modules,
+  records,
+  operations,
+  sector,
+  isModuleOn,
+  databaseFile = `${engine.name}.db`,
+  text,
+  timeZone,
+  now,
+  texts,
+}: EngineDataHostOptions): DataHost => {
+  const chain = [...modules, ...(sector?.modules ?? [])];
+  const ids = new Set<string>();
+  for (const record of records) {
+    if (ids.has(record.id))
+      throw new TypeError(
+        `createEngineDataHost: the record "${record.id}" is listed twice`
+      );
+    ids.add(record.id);
+  }
+  const steps = chain.reduce(
+    (count, module) => count + module.steps.length,
+    ENGINE_KIT_SCHEMA_STEPS.length
+  );
+  const migrations = Array.from({ length: steps }, (_, index) => ({
+    version: index + 1,
+    name: `${engine.name}-${String(index + 1)}`,
+    up: (raw: Database["raw"]): void => {
+      migrateModules(raw, chain);
+      if (index === 0) raw.exec(importBatchTableSql());
+    },
+  }));
+  const tables = records.map((record) => ({
+    id: record.id,
+    table: recordTableName(record, engine.prefix),
+  }));
+
+  return createDataHost<EngineDataSummary>({
+    databaseFile,
+    migrations,
+    createEngine: ({ db, actor }) => {
+      migrateModules(db.raw, chain, { transaction: db.transaction });
+      const context = createEngineContext(db.raw, {
+        transaction: db.transaction,
+        actor: () => {
+          const id = actor();
+          return id === null ? null : String(id);
+        },
+        ...(now === undefined ? {} : { now }),
+      });
+      const undo = createUndoStack(context.data, {
+        tables: moduleTables(chain),
+      });
+      const batches = createImportBatchStore<RecordImportStep>(db);
+      const made = new Map<string, RecordRepository>(
+        records.map((record) => [
+          record.id,
+          createRecordRepository(context, record, {
+            prefix: engine.prefix,
+            undo,
+            batches,
+            ...(text === undefined ? {} : { text }),
+            ...(timeZone === undefined ? {} : { timeZone }),
+            ...(texts === undefined ? {} : { texts }),
+          }) as unknown as RecordRepository,
+        ])
+      );
+      const repositories: RecordRepositories = {
+        of: <F extends FieldMap>(definition: RecordDefinition<F>) => {
+          const repository = made.get(definition.id);
+          if (repository === undefined)
+            throw new TypeError(
+              `createEngineDataHost: the engine has no record "${definition.id}"`
+            );
+          return repository as unknown as RecordRepository<F>;
+        },
+        all: [...made.values()],
+      };
+      const world: EngineWorld = { db, context, undo, repositories };
+      const ops: Record<string, (input?: unknown) => unknown> = {};
+      for (const repository of repositories.all) {
+        const channels = recordChannels(repository.definition, texts);
+        const call = createOpCaller(
+          channels,
+          recordOps(repository, {
+            ...(isModuleOn === undefined ? {} : { isModuleOn }),
+            ...(texts === undefined ? {} : { texts }),
+          }),
+          texts === undefined ? {} : { texts }
+        );
+        addOperations(
+          ops,
+          Object.fromEntries(
+            Object.keys(channels).map((channel) => [
+              channel,
+              (input?: unknown) => call(channel, input),
+            ])
+          ),
+          `the record "${repository.definition.id}"`
+        );
+      }
+      addOperations(ops, operations?.(world) ?? {}, "the engine");
+      addOperations(ops, sector?.operations?.(world) ?? {}, "the sector");
+      return { ops };
+    },
+    summarize: (db) => ({
+      counts: Object.fromEntries(
+        tables.map(({ id, table }) => [
+          id,
+          tableExists(db, table)
+            ? (
+                db
+                  .prepare(
+                    `SELECT COUNT(*) AS count FROM "${table}" WHERE deleted_at IS NULL`
+                  )
+                  .get() as { count: number }
+              ).count
+            : 0,
+        ])
+      ),
+    }),
+    emptySummary: { counts: {} },
+    ...(now === undefined ? {} : { now }),
+  });
+};
+
+export type {
+  EngineDataHostOptions,
+  EngineDataSummary,
+  EngineOperations,
+  EngineWorld,
+  RecordRepositories,
+  RecordsModuleSpec,
+  SectorData,
+};
+export { createEngineDataHost, defineRecordsModule };

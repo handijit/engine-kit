@@ -1,0 +1,278 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import type { DataHost } from "@handijitcom/data/node";
+import type { DataReply, DataRequest } from "@handijitcom/data";
+import { afterEach, describe, expect, test } from "vitest";
+
+import { defineRecord } from "../../lib/index";
+import {
+  createEngineDataHost,
+  defineRecordsModule,
+  defineSectorModule,
+  ENGINE_KIT_SCHEMA_STEPS,
+} from "../../lib/sqlite";
+import type { EngineWorld } from "../../lib/sqlite";
+import { CATEGORY, PRODUCT } from "../support/records";
+
+const ENGINE = { name: "demo", prefix: "demo_" } as const;
+const MODULE = defineRecordsModule({
+  name: ENGINE.name,
+  prefix: ENGINE.prefix,
+  records: [CATEGORY, PRODUCT],
+});
+
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0))
+    rmSync(folder, { recursive: true, force: true });
+});
+
+const folder = (): string => {
+  const path = mkdtempSync(join(tmpdir(), "engine-data-host-"));
+  folders.push(path);
+  return path;
+};
+
+/** A host opened on a fresh data folder, with a caller of its `op` requests. */
+const open = (host: DataHost, data = folder()) => {
+  let id = 0;
+  const ask = (request: DataRequest): DataReply => {
+    id += 1;
+    return host.answer(id, request);
+  };
+  const init = ask({
+    type: "init",
+    dataDirectory: join(data, "veri"),
+    backupDirectory: join(data, "yedek"),
+  });
+  const op = (channel: string, input?: unknown): unknown => {
+    const reply = ask({ type: "op", channel, input, actorId: 7 });
+    if (!reply.ok)
+      throw new Error(`${reply.error.code}: ${reply.error.message}`);
+    return reply.result;
+  };
+  return { init, ask, op, data };
+};
+
+describe("createEngineDataHost", () => {
+  test("should migrate the chain and answer every record's channels on the file", () => {
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+    });
+    const { init, op, ask } = open(host);
+    expect(init.ok).toBe(true);
+    expect(host.channels()).toEqual(
+      expect.arrayContaining(["products:save", "category:list"])
+    );
+    const saved = op("products:save", { code: "A1", name: "Ayran" }) as {
+      ok: true;
+      row: { id: string; version: number };
+    };
+    expect(saved).toMatchObject({ ok: true, row: { version: 1 } });
+    expect(op("products:list", { search: "ayr" })).toMatchObject({ total: 1 });
+    expect(
+      op("products:remove", { id: saved.row.id, version: 1 })
+    ).toMatchObject({ ok: true });
+    expect(op("products:list", {})).toMatchObject({ total: 0 });
+    expect(
+      op("products:restore", { id: saved.row.id, version: 2 })
+    ).toMatchObject({ ok: true });
+    const manifest = ask({ type: "manifest" });
+    expect(manifest).toMatchObject({
+      ok: true,
+      result: {
+        schemaVersion: ENGINE_KIT_SCHEMA_STEPS.length + 1,
+        counts: { category: 0, product: 1 },
+        health: "ok",
+      },
+    });
+    host.close();
+  });
+
+  test("should read each input by its channel's schema before the operation runs", () => {
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+    });
+    const { op } = open(host);
+    expect(() => op("products:get", 42)).toThrow(/^INVALID: /);
+    host.close();
+  });
+
+  test("should import a sheet, journal its batch and take it back", () => {
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+      text: (ref) => (typeof ref === "string" ? ref : ref.term),
+      timeZone: "Europe/Istanbul",
+      now: () => Date.UTC(2026, 10, 14, 9),
+      texts: {},
+    });
+    const { op } = open(host);
+    const request = {
+      fileName: "urunler.csv",
+      mapping: { code: 0, name: 1 },
+      rows: [
+        ["B1", "Bal"],
+        ["B2", "Börek"],
+      ],
+    };
+    expect(op("products:import-preview", request)).toMatchObject({
+      createCount: 2,
+      errorCount: 0,
+    });
+    const committed = op("products:import-commit", request) as {
+      ok: true;
+      batchId: number;
+    };
+    expect(committed).toMatchObject({ ok: true });
+    expect(op("products:list", {})).toMatchObject({ total: 2 });
+    expect(op("products:import-undo", committed.batchId)).toMatchObject({
+      ok: true,
+      done: 2,
+    });
+    expect(op("products:list", {})).toMatchObject({ total: 0 });
+    host.close();
+  });
+
+  test("should refuse a record whose module the program has off", () => {
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+      isModuleOn: () => false,
+    });
+    const { op } = open(host);
+    expect(op("products:save", { code: "A", name: "Ayran" })).toMatchObject({
+      ok: false,
+      code: "ENGINE_MODULE_OFF",
+    });
+    expect(() => op("products:list", {})).toThrow(/^ENGINE_MODULE_OFF/);
+    host.close();
+  });
+
+  test("should give the engine's and the sector's operations the world of the file", () => {
+    const seen: EngineWorld[] = [];
+    const sectorModule = defineSectorModule("demo", {
+      steps: [
+        "CREATE TABLE paket_demo_note (id TEXT PRIMARY KEY, body TEXT NOT NULL)",
+      ],
+    });
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+      databaseFile: "demo-veri.db",
+      operations: (world) => {
+        seen.push(world);
+        return {
+          "demo:count": () => world.repositories.of(PRODUCT).list({}).total,
+          "demo:actor": () => world.context.actor(),
+        };
+      },
+      sector: {
+        modules: [sectorModule],
+        operations: ({ db }) => ({
+          "paket-demo:notes": () =>
+            (
+              db.prepare("SELECT COUNT(*) AS n FROM paket_demo_note").get() as {
+                n: number;
+              }
+            ).n,
+        }),
+      },
+    });
+    const { op, data, ask } = open(host);
+    expect(op("demo:count")).toBe(0);
+    expect(op("demo:actor")).toBe("7");
+    expect(
+      ask({
+        type: "op",
+        channel: "demo:actor",
+        input: undefined,
+        actorId: null,
+      })
+    ).toMatchObject({ ok: true, result: null });
+    expect(op("paket-demo:notes")).toBe(0);
+    expect(seen[0]?.repositories.all).toHaveLength(2);
+    expect(seen[0]?.undo.peek()).toBeNull();
+    expect(host.files.database).toBe("demo-veri.db");
+    expect(() => seen[0]?.repositories.of({ ...CATEGORY, id: "x" })).toThrow(
+      'createEngineDataHost: the engine has no record "x"'
+    );
+    host.close();
+    const file = new DatabaseSync(join(data, "veri", "demo-veri.db"));
+    expect(
+      file.prepare("SELECT version FROM paket_demo_schema WHERE id = 1").get()
+    ).toMatchObject({ version: 1 });
+    file.close();
+  });
+
+  test("should refuse an operation name that is taken and a record listed twice", () => {
+    expect(() =>
+      createEngineDataHost({
+        engine: ENGINE,
+        modules: [MODULE],
+        records: [CATEGORY, CATEGORY],
+      })
+    ).toThrow('createEngineDataHost: the record "category" is listed twice');
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+      operations: () => ({ "products:list": () => [] }),
+    });
+    const { init } = open(host);
+    expect(init).toMatchObject({ ok: false });
+    host.close();
+    const sectorTaken = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+      operations: () => ({ "demo:x": () => 1 }),
+      sector: { operations: () => ({ "demo:x": () => 2 }) },
+    });
+    expect(open(sectorTaken).init).toMatchObject({ ok: false });
+    sectorTaken.close();
+  });
+
+  test("should count a record whose table a copy does not have yet as none", () => {
+    const later = defineRecord({
+      ...CATEGORY,
+      id: "brand",
+      terms: { one: "brand", many: "brand.plural" },
+      sample: undefined,
+    });
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT, later],
+    });
+    const { ask } = open(host);
+    expect(ask({ type: "manifest" })).toMatchObject({
+      ok: true,
+      result: { counts: { category: 0, product: 0, brand: 0 } },
+    });
+    host.close();
+  });
+
+  test("should put the forward steps after the records' first one", () => {
+    const module = defineRecordsModule({
+      name: "demo",
+      prefix: "demo_",
+      records: [CATEGORY],
+      steps: ["ALTER TABLE demo_category ADD COLUMN extra TEXT"],
+      after: ["product"],
+    });
+    expect(module.steps).toHaveLength(2);
+    expect(module.after).toEqual(["product"]);
+    expect(module.tables.map((table) => table.name)).toContain("demo_category");
+  });
+});

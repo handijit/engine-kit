@@ -1,0 +1,219 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-12
+
+First release under the `@handijitcom` scope: previously `@handijit/engine-kit` 0.3.0,
+unpublished. The three entries (`@handijitcom/engine-kit`, `/sqlite`, `/testing`) have the
+exports and signatures of 0.3.0's build, with the additions below. An archive build and this one
+answered 251,021 random calls of the pure and testing entries and 57,410 compared results of 200 random
+SQLite worlds (records saved, changed, removed, restored, bulk-edited, listed, exported,
+imported and undone, trial counts, samples, modules, set-aside tables) identically apart from
+the differences listed here. [The README's migration table](./README.md#migrating-from-handijitengine-kit)
+lists them.
+
+### Added
+
+- **Add-ons at the registration points** (data contract §13): a `RegistrationItem` may name
+  the add-on it belongs to (`{ id, addon: "e-fatura" }`), and `composeSector` takes
+  `isAddonEnabled(addon)`. An add-on's item is attached only when the predicate answers `true`;
+  without a predicate none is. Every item is checked, attached or not. The package holds no
+  license logic.
+- `/sqlite`: `createEngineDataHost` and `defineRecordsModule` (with the types
+  `EngineDataHostOptions`, `EngineDataSummary`, `EngineOperations`, `EngineWorld`,
+  `RecordRepositories`, `RecordsModuleSpec`, `SectorData`), which 0.3.0's source had and its
+  build had not yet: an engine's data process over `@handijitcom/data`'s data host.
+
+### Changed
+
+- **Renamed** to `@handijitcom/engine-kit`; `/sqlite` imports the pure entry by the new name.
+- **Peers**: `@handijitcom/data` ^2.0.0 (was `@handijit/data` ^0.9.0), `@handijitcom/decimal`
+  ^1.0.0 (was `@handijit/decimal` ^0.1.1), `@handijitcom/tr` ^1.1.0 (was `@handijit/tr` ^1.3.0)
+  and the new `@handijitcom/date` ^1.0.0, which owns the calendar arithmetic `trialPeriod` and
+  `writeCell` use and `isTimeOfDay`.
+- **Turkish sort keys** of `<field>_sort` columns come from `@handijitcom/tr`'s `sortKeyTr`
+  (was `turkishSortKey`): it follows `compareTr` (the `tr` collation). Over 20,000 random pairs
+  every pair of letters and digits sorts as before; a text with spaces, punctuation or marks may
+  sort elsewhere (210 pairs). Stored keys written by 0.3.0 should be rebuilt.
+- An import's date cell is read by `parseDateTr`, which also takes `GG/AA/YYYY`: `01/12/2026`
+  is 1 December 2026 (it was refused).
+- `RecordDefinition`'s `rules` and `sample` are methods again in the declarations, as in
+  0.3.0's build (its source had made them function properties, which no record of its own
+  fields passed where any record is taken).
+- The tooling comes from `@handijitcom/config`; `verify` adds a build check (each entry imports
+  only what its process can load, ESM and CommonJS export the same names) and the tarball smoke
+  test installs the peers from npm.
+
+### Fixed
+
+- A record field named like an `Object.prototype` member (`constructor`, which
+  `@handijitcom/data` allows) counted as given when the input left it out: its required check
+  and default were skipped, and the store was handed Object's function as its value.
+  `defineRecord` took such a name for a field the record does not have (a unique group, a list
+  column, a sort, a filter), and `recordImportFields` read its header aliases from `Object`.
+  Own properties only.
+- `describeTrialUsage` and `createTrialGuard` read a counter or a write channel named like an
+  `Object` member from `Object` (`used` became a function, a channel without a rule called
+  `Object` as its rule); `createOpCaller` took `Object`'s member for the operation of such a
+  channel; `composeSector` read it for a point the sector left out. Own properties only.
+- A code taken on its own and in a unique group with it was named twice in the `CONFLICT`
+  refusal; it is named once.
+
+### Removed
+
+- **Field encryption** (owner's decision D32): `FieldDef.sensitive` and its checks in
+  `defineRecord`, the `sensitive` column flag `recordColumns` and `recordTable` passed on, and
+  the import undo's re-encryption of earlier values. Every value is stored as it is;
+  `@handijitcom/data` 2.0.0 has no field cipher.
+- The `contract` step (`@handijit/program-tools`) and `program-tools.config.json`; the data
+  contract's checks are the package's own unit tests.
+- `test:electron` and its real-Electron smoke test: the package has unit tests only. The
+  program's own smoke test covers what it checked (the migration chain, a hook undone with its
+  write and the trial counts in a real utility process; the guard in main; CommonJS and ES
+  module mains on Electron 45).
+- The unfinished `createServiceRepository` (a record kept in another package's table, behind an
+  owner's service face) and its helper `record-shared.ts`: they did not compile against the rest
+  of 0.3.0's source (their record options `owner` and `writes`, the import's backing and a
+  sentence were never written) and no entry exported them.
+- Internal exports no module used (`MAX_BATCH`, `escapeLike`, `QuerySql`).
+
+## [0.3.0] - 2026-11-14
+
+The record from its definition (HIZLI_URETIM §3.3, T4): an engine declares a record once and
+its table, checks, data side, channels, import and export come from the declaration;
+`@handijit/app-kit`'s record screen reads the same declaration.
+
+### Added
+
+- **`defineRecord(definition)`** and the `RecordDefinition` type (`lib/types/records.ts`): the
+  fields with their kinds (`text`, `code`, `number` with its data contract scale, `integer`,
+  `boolean`, `date`, `instant`, `time-of-day`, `choice`, `ref`, `phone`, `email`, `iban`, `vkn`,
+  `tckn`), requirement, default, search, sensitive, local and read-only flags; the title,
+  children, unique groups and the record's own `rules`; the list's columns, default order,
+  filters and page size; import key and header aliases, export columns, print templates (list,
+  detail, label), bulk update fields and bulk removal, `@handijit/access` permissions, the trial
+  counter and sample rows. Every mistake is a `TypeError`. With the query, page, answer, bulk,
+  import, export, print and `RecordClient` types the record screen shares.
+- **Pure helpers**: `recordTable` (the `@handijit/data` declaration: a code's folded key
+  `<field>_key`, a phone's `<field>_e164`, a sortable text's Turkish sort key `<field>_sort`),
+  `recordColumns`, `recordTableName`, `refTable`, `sortColumn`; `recordSchemas` (Standard
+  Schemas without Zod), `checkRecordInput`, `checkRecordQuery`, `normalizeValue`,
+  `columnValues`, `fieldDigits`; `readCell`, `writeCell`, `exportKind` (data contract §4.3,
+  §4.4); `recordChannels`, `recordChannelNames`, `recordChannelRules` (for `@handijit/access`'s
+  `defineChannelRules`), `recordTrialRules`, `recordTrialCount`, `recordImportFields` (for
+  `suggestMapping`).
+- **`/sqlite`**: `recordModuleStep` (the table's first migration step with its live-rows unique
+  indexes, reference indexes and order index), `createRecordRepository` (a keyset list with
+  search, filters and a Turkish order, empty values last; get; save under the optimistic lock
+  with codes numbered from a series, codes and unique groups held among live records,
+  references checked live and the record's rule; remove, restore, bulk update and removal, each
+  one undo step; `<engine>.<record>.saved`, `removed`, `restored` raised in the write's
+  transaction; export rows; the csv and xlsx import over `@handijit/data`'s pipeline with a row
+  by row dry run, a whole-or-nothing commit, `maxCreates` for the trial and an undo by batch
+  that leaves what someone changed since; print models; the sample seeder) and `recordOps`
+  (the operation table; a module turned off refuses each operation as `ENGINE_MODULE_OFF`).
+- The refusal code `ENGINE_MODULE_OFF` and the record sentences in `ENGINE_KIT_TEXTS`.
+
+### Changed
+
+- `@handijit/decimal` (^0.1.1) is a peer: a number field's scale and a spreadsheet cell's
+  number are its. `@handijit/data` and `@handijit/tr` stay the other two peers.
+- The size budgets of the pure and sqlite entries grow with the records (24.5 kB and 17.75 kB
+  gzip).
+
+## [0.2.0] - 2026-11-13
+
+Round 2 of catalog K1 (stock extraction Ö1): the L0 phase of a 1.x file's migration and the
+trial counters a sector package adds (SKT's `parti` and `karar_aylik`, Barkodlu's
+`okutma_cihazi`).
+
+### Added
+
+- **The L0 phase of the migration chain**: `migrateModules(db, modules, { beforeModules })`
+  runs `beforeModules(db, transaction)` in the chain's one transaction, after
+  `@handijit/data`'s tables and this package's and before every listed module (PAKET_ADLARI
+  §3.3.4: the old ids mapped into `data_legacy_map` first, then the 1.x tables set aside). A
+  throw there undoes the whole chain. Types `BeforeModules`, `MigrateModulesOptions`.
+- **`setAsideTables(db, { tables, prefix })`** (`/sqlite`): renames each old table
+  `<prefix><name>` (`v21_`), drops its own indexes and triggers first (SQLite keeps their names
+  on a rename and they share the tables' namespace: v21's `stock_summary_quantity_idx` is a name
+  `domain-stock` makes again), drops each virtual table given (the full-text index
+  `product_search` with its shadow tables), all or none; a shadow table, a view, a missing table
+  or a name already taken is refused. Other tables' references follow the new names.
+- **Trial counters of a sector package**: `SectorSpec.trialCounters`, each `{ key, label,
+window }` with its `count` (`{ table, where?, time?, includeDeleted? }`, checked in
+  `defineSector`) or `source: "main"`. `composeSector` answers `trialCounters` (the engine's
+  `engine.trialCounters`, then the sector's; a key the engine has is a `TypeError`) and
+  `trialCounts` (the sector's counts for `createTrialUsage`); `composeTrialCounters` answers the
+  same for the data process, which composes no sidebar.
+- **Counters counted in main**: `TrialCounter.source` (`data`, the default, or `main`).
+  `createTrialGuard` takes `mainCounts` (one function per counter counted in main, checked at
+  creation) and asks `usage` only for the data process's keys; `guard.usage(keys?)` answers
+  every counter's value from both sides for `describeTrialUsage`. `createTrialUsage` has no
+  count of such a counter and refuses one. Types `TrialCounterSource`, `TrialCounterSpec`,
+  `TrialCountQuery`, `TrialCountDeclaration`, `SectorTrialCounter`, `ComposedTrialCounters`,
+  `ComposeTrialCountersOptions`.
+
+### Changed
+
+- `defineTrialCounters` answers each counter with its `source`.
+- The gzip budgets of `scripts/report-size.mjs` grow with the new API: 11,750 B for the pure
+  entry (11,079 B measured), 7,250 B for `/sqlite` (6,729 B).
+- `program-tools.config.json` allows `setAsideTables`' two statements whose table the caller
+  names (`unresolved-write`, data contract §14 item 9); every name is checked before it reaches
+  the SQL.
+- Examples in the documentation use the final English short names (PAKET_ADLARI 2.1:
+  `product`, `stock`, `stocksales`; events `product.product.saved`, `stock.movement.posted`).
+
+## [0.1.0] - 2026-11-12
+
+The first version (catalog K1, round 1): the engine scaffolding generalised from Stok Takip
+Programı's engine (`src/main/engine/engine.ts`, `src/main/engine/context.ts`,
+`src/main/ipc/app.ipc.ts` and `tests/unit/engine/ledger-world.ts` at commit `11241d3`).
+
+### Added
+
+- **The sector package** (`defineSector`, `composeSector`): screens grouped in sections, all of
+  them in one "Sektör" sidebar group (stok G2: the engine specification's §14 rule read as "at
+  most one top-level group"; the engine sets how many sections it may hold); settings with their
+  defaults, lenient reading and strict checking (`sectorSettingDefaults`, `readSectorSettings`,
+  `checkSectorSettings`); the engine's words it says otherwise; the engine's sidebar sections it
+  hides or renames; what it registers at the engine's registration points. Everything it names
+  must exist on the engine's side.
+- **The migration chain** (`defineEngineModule`, `defineSectorModule`, `orderModules`,
+  `migrateModules`, `moduleTables`, `foreignSectorTables`): `@handijit/data`'s tables, this
+  package's, then the modules in the data contract's order (§10.1), each after the ones it
+  names, in one transaction; another program's `paket_` tables left alone (§12.2).
+- **The engine context** (`createEngineContext`): `@handijit/data`'s context, the file's clock,
+  the actor, the journal, one transaction helper that knows when it is inside, and the
+  same-transaction event hooks (`createEventBus`, data contract §3.2). An event type is
+  `<package>.<event>` or `<package>.<entity>.<event>` (`urun.product.saved`,
+  `stok.movement.posted`), so the product card's and the ledger's events go on the hooks as
+  they are (stock extraction §5).
+- **The trial counter**: `defineTrialCounters` (total, structure, monthly, daily),
+  `createTrialUsage` in the data process (live rows, sample data and rows a sync applied left
+  out, the company's month and day), `exemptFromTrial`, `countedRowsSql`, `notExemptSql`,
+  `createTrialGuard` in main against the license (a lapsed license refuses writes only),
+  `trialRefusal`, `trialPeriod`, `describeTrialUsage`; the table `enginekit_trial_exempt`.
+- **Operation tables and refusals**: `OpsOf` typed by the channels' Standard Schema schemas (Zod
+  4 included), `createOpCaller`, `saved`, `done`, `answered`, `refusedWithin`, `refusalOf`,
+  `isForeignKeyError`, `EngineError`, `isEngineError`.
+- **Random worlds for an engine's tests** (`/testing`): `createRandom`, `generateSteps`,
+  `runWorld`, `checkInvariants`, `shrinkSteps`, `violationKind`, `checkWorlds`,
+  `createTransactionAudit`.
+
+### Fixed (against the program's code it generalises)
+
+- The monthly limit's month was read in the computer's time zone; it is the company's (data
+  contract §5.2).
+- The sample business's records counted against the trial's limits; they do not (§9.5).
+- The limit's sentence wrote a thousand as `1000`; it is `1.000`.
+- Shrinking a world that broke nothing answered no steps; it answers the steps unchanged.
+
+[Unreleased]: https://github.com/handijit/engine-kit/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/handijit/engine-kit/releases/tag/v1.0.0

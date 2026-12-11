@@ -1,0 +1,873 @@
+# @handijitcom/engine-kit
+
+[![npm version](https://img.shields.io/npm/v/@handijitcom/engine-kit.svg)](https://www.npmjs.com/package/@handijitcom/engine-kit)
+[![npm downloads](https://img.shields.io/npm/dm/@handijitcom/engine-kit.svg)](https://www.npmjs.com/package/@handijitcom/engine-kit)
+[![license](https://img.shields.io/npm/l/@handijitcom/engine-kit.svg)](./LICENSE)
+
+The scaffolding every engine of Han Dijit's desktop programs is built on (`engine-stok-ve-satis`,
+`engine-on-muhasebe-ve-finans` and the rest). A program is an engine plus a sector package; this
+package is the contract between the two and the parts every engine would otherwise write again:
+the sector package (its screens in one "Sektör" sidebar group, its settings, words, hidden core
+screens and what it registers at the engine's registration points), the migration chain that
+runs every package's tables in order with the sector's `paket_` tables last, the engine context
+over `@handijitcom/data` with event hooks that write in the emitter's transaction, the trial counter
+(counted in the data process, enforced in main), typed operation tables and refusals for IPC, and
+the randomized invariant runner an engine verifies itself with. It knows no stock, no invoice and
+no member: it is engine-agnostic.
+
+- **Zero dependencies, four peers, each the one owner of its part.** `@handijitcom/data` owns
+  the module migration, the data context, the journal, sample data, the store, the undo stack,
+  the import pipeline, the data host and the `ServiceError` base; `@handijitcom/date` owns
+  calendar arithmetic in a time zone; `@handijitcom/tr` owns the Turkish checks (phone, IBAN,
+  VKN, TCKN, dotted dates) and the Turkish sort key; `@handijitcom/decimal` owns scaled
+  numbers. The SQLite connection, the license and the program's components are injected; the
+  package imports no Electron and no UI library, and its pure entry no Node module.
+- **Three entries by environment**: `@handijitcom/engine-kit` (pure: main, the data process, a
+  renderer), `/sqlite` (the data process), `/testing` (an engine's tests).
+- **The sector package as decided in G2**: its screens are free, but all of them sit in one
+  "Sektör" sidebar group (the engine specification's §14 rule read as "at most one top-level
+  group"), each section a tabbed page; the engine sets how many sections the group may hold.
+  Everything the sector names (a hidden section, a word, a registration point) must exist on
+  the engine's side, so a typo fails at start-up.
+- **Add-ons at the registration points (data contract §13)**: an add-on's code ships in every
+  release; an item registered at a point names its add-on (`{ id, addon: "e-fatura" }`) and is
+  attached only when the program's license has that add-on (`isAddonEnabled`). Without the
+  predicate no add-on item attaches. The package holds no license logic: the predicate comes
+  from `@handijitcom/subscription`.
+- **The migration order of the data contract**: `@handijitcom/data`'s tables, this
+  package's, then infrastructure → domain → connector → engine → sector, each module after the
+  ones it names, all in one transaction. Another program's `paket_` tables in the file are left
+  as they are (§12.2). A 1.x file's migration has its L0 phase between the two (`beforeModules`):
+  the old ids mapped, the old tables set aside under `v21_` with their indexes, triggers and
+  full-text index dropped (`setAsideTables`), so the packages' tables can take their names.
+- **The trial of data contract §11**: a lapsed license refuses writes and only
+  writes; a counted write is refused at its limit. Counted rows are live, not sample data and
+  not applied by a sync; local network writes count. Monthly and daily windows are the
+  company's month and day in its time zone. A sector package adds its own counters with their
+  counts (SKT's `parti`); a counter only main can count (Barkodlu's paired devices,
+  `okutma_cihazi`) is declared `source: "main"` and given to the guard as a function.
+- **A record from its definition (HIZLI_URETIM §3.3)**: `defineRecord` declares a record's
+  fields, relations, checks, list, filters, import, export, print and bulk actions once; its
+  table and migration step (UUIDv7 id, version, `updated_at`, `deleted_at`, money in kuruş and
+  quantities in ten-thousandths as whole numbers), its repository (add, get, a keyset list with
+  search, filters and a Turkish order, change under the optimistic lock, remove into the bin and
+  restore, bulk update and removal, each one undo step), its operation table with its input
+  schemas, its csv and xlsx import (a dry run row by row, whole or nothing, undone by batch) and
+  export come from it; `createEngineDataHost` serves every record's channels from the data
+  process.
+- **425 tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
+- **Size** (gzip, unminified ESM): 24.8 kB pure, 18.9 kB `sqlite`, 2.5 kB `testing`.
+
+## Table of contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [When to use it](#when-to-use-it)
+- [Tables](#tables)
+- [API reference](#api-reference)
+  - [`@handijitcom/engine-kit` (pure)](#handijitcomengine-kit-pure)
+  - [`@handijitcom/engine-kit/sqlite`](#handijitcomengine-kitsqlite)
+  - [`@handijitcom/engine-kit/testing`](#handijitcomengine-kittesting)
+- [Guides](#guides)
+  - [A sector package](#a-sector-package)
+  - [Add-ons at the registration points](#add-ons-at-the-registration-points)
+  - [The trial](#the-trial)
+  - [An operation table and its refusals](#an-operation-table-and-its-refusals)
+  - [A record from its definition](#a-record-from-its-definition)
+  - [Verifying an engine with random worlds](#verifying-an-engine-with-random-worlds)
+  - [An engine's data process](#an-engines-data-process)
+- [Semantics](#semantics)
+- [Bundle size](#bundle-size)
+- [TypeScript](#typescript)
+- [FAQ and troubleshooting](#faq-and-troubleshooting)
+- [Migrating from @handijit/engine-kit](#migrating-from-handijitengine-kit)
+- [Contributing](#contributing)
+- [Releasing](#releasing)
+- [License](#license)
+
+## Requirements
+
+- **Node.js 24 or newer** (`engines.node`): the sqlite entry runs on `node:sqlite`, the data
+  process of a program on Electron's utility process.
+- **Peers**: `@handijitcom/data` 2, `@handijitcom/date` 1, `@handijitcom/decimal` 1 and
+  `@handijitcom/tr` 1.1.
+- The pure entry runs anywhere ES2023 and `Intl` with IANA time zones and the Turkish collation
+  do.
+
+## Installation
+
+```bash
+npm install @handijitcom/engine-kit @handijitcom/data @handijitcom/date @handijitcom/decimal @handijitcom/tr
+```
+
+## Quick start
+
+A sector package composed with its engine, the program's tables migrated, a hook that writes in
+the emitter's transaction, and the trial counted in the data process and enforced in main:
+
+```ts
+import { DatabaseSync } from "node:sqlite";
+
+import { defineTable } from "@handijitcom/data";
+import { COMMON_COLUMNS_SQL, createStore } from "@handijitcom/data/sqlite";
+import {
+  composeSector,
+  createTrialGuard,
+  defineSector,
+  defineTrialCounters,
+} from "@handijitcom/engine-kit";
+import {
+  createEngineContext,
+  createTrialUsage,
+  defineEngineModule,
+  defineSectorModule,
+  migrateModules,
+} from "@handijitcom/engine-kit/sqlite";
+
+// The renderer: the engine's sidebar with the sector's screens in one "Sektör" group.
+const sector = defineSector({
+  id: "lastik",
+  label: "Lastikçi",
+  screens: [
+    { id: "lastik-oteli", label: "Lastik oteli", component: "LastikOteli" },
+  ],
+  terms: { product: "Lastik" },
+  hide: ["counts"],
+});
+const program = composeSector({
+  engine: {
+    groups: [
+      {
+        id: "work",
+        items: [
+          { id: "products", label: "Ürünler" },
+          { id: "counts", label: "Sayım" },
+        ],
+      },
+    ],
+    sectorItem: (section) => ({
+      id: `sektor-${section.id}`,
+      label: section.label,
+    }),
+    terms: { product: "Ürün" },
+  },
+  sector,
+});
+program.groups; // work (Ürünler), sektor "Sektör" (Lastikçi)
+program.term("product"); // "Lastik"
+
+// The data process: every package's tables, the sector's last.
+const PRODUCT = defineTable({
+  name: "product_product",
+  prefix: "product_",
+  class: "main",
+  columns: { code: { type: "text" } },
+});
+const productModule = defineEngineModule({
+  name: "product",
+  layer: "domain",
+  tables: [PRODUCT],
+  steps: [
+    `CREATE TABLE product_product (${COMMON_COLUMNS_SQL}, code TEXT NOT NULL)`,
+  ],
+});
+const lastik = defineSectorModule(sector, {
+  steps: [
+    `CREATE TABLE paket_lastik_storage (${COMMON_COLUMNS_SQL},
+       product_id TEXT NOT NULL REFERENCES product_product (id), rack TEXT NOT NULL)`,
+  ],
+  after: ["product"],
+});
+const db = new DatabaseSync(":memory:");
+migrateModules(db, [lastik, productModule]); // data, enginekit, product, paket_lastik
+
+type Events = { type: "product.product.added"; id: string };
+const ctx = createEngineContext<Events>(db, { actor: () => null });
+const products = createStore<{ id: string }>(ctx.data, PRODUCT);
+ctx.events.on("product.product.added", (event) => {
+  // Runs inside the write's transaction: a throw here undoes the product too.
+  ctx.journal.event({
+    type: "product.product.added",
+    table: "product_product",
+    rowId: event.id,
+    data: {},
+  });
+});
+ctx.transaction(() => {
+  const product = products.insert({ code: "205/55 R16" });
+  ctx.events.emit({ type: "product.product.added", id: product.id });
+});
+
+// The trial: counted where the data is, enforced in main against the license.
+const counters = defineTrialCounters([
+  { key: "urun", label: "ürün", window: "total" },
+]);
+const usage = createTrialUsage(ctx.data, {
+  counters,
+  counts: [{ counter: "urun", table: "product_product" }],
+});
+const guard = createTrialGuard({
+  counters,
+  license: {
+    // @handijitcom/subscription/main's subscription has this shape.
+    isEntitled: () => true,
+    check: (limit, used = 0) =>
+      used < 1
+        ? { isAllowed: true }
+        : {
+            isAllowed: false,
+            reason: "limit-reached",
+            limit: limit ?? null,
+            max: 1,
+          },
+  },
+  writes: ["products:save"],
+  rules: { "products:save": () => "urun" },
+  usage: async (keys) => usage.usage(keys),
+});
+await guard.check("products:save", { id: null });
+// { ok: false, code: "LIMIT_REACHED", counter: "urun", max: 1,
+//   message: "Deneme sürümünde en çok 1 ürün kullanılabilir. Sınırsız kullanım için abone olun." }
+```
+
+## When to use it
+
+Use it to build an engine package (`engine-<motor-slug>`) and the sector packages of its
+programs: the composition of the sidebar, the migration chain, the engine context, the trial,
+the operation table behind the program's IPC channels and the engine's randomized tests.
+
+Do not use it for business rules: a stock ledger, a cash book or a work order belongs to its
+`domain-*` package or to the engine. It is not a router (`@handijitcom/app-kit` draws the sidebar
+and navigates), not the license (`@handijitcom/subscription`), not the migration runner
+(`@handijitcom/data`'s `migrateModule` does each module; this package orders them) and not the
+users and permissions (`@handijitcom/access`).
+
+**Not in 0.2.0** (the rest of the catalog's row, for the next rounds): the family configuration
+(one code base, a `program.config.ts` per program), feature gates bound to the license key,
+preset record sets, the sample data orchestration ("örnek veriyi sil" runs `@handijitcom/data`'s
+`removeSampleData` over `moduleTables` today) and typed registration points for the packages
+that do not exist yet (`report`, `doc-template`, `access`, `lan` screens); until then an engine
+names its points and their item types itself. Barkodlu's `pin`, `home` and the group's
+`position` for `defineSector` (its brief §6.2) are not here either.
+
+## Tables
+
+`@handijitcom/engine-kit` owns these tables; `migrateModules` makes them and `ENGINE_KIT_TABLES`
+declares them.
+
+| Table                    | Class     | Synced | What                                                                                                               | Contract name           |
+| ------------------------ | --------- | ------ | ------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| `enginekit_trial_exempt` | auxiliary | no     | Rows a sync package applied from another node, which no trial counter counts: `table_name`, `row_id`, `created_at` | — (data contract §11.9) |
+| `enginekit_schema`       | auxiliary | no     | The version of these tables (1)                                                                                    | `<önek>_schema`         |
+
+The primary key of `enginekit_trial_exempt` is `(table_name, row_id)`; it is `WITHOUT ROWID`,
+as an auxiliary table may be.
+
+## API reference
+
+### `@handijitcom/engine-kit` (pure)
+
+| Name                                                                                                                                                                                                             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `defineSector(spec)`                                                                                                                                                                                             | A sector package, checked and frozen: `id` (`[a-z][a-z0-9]*`, its tables `paket_<id>_…`), `label`, `sections`, `screens`, `settings`, `terms`, `hide`, `rename`, `points`, `trialCounters`. Every mistake is a `TypeError`.                                                                                                                                                                                                                                                                                                                                                                                              |
+| `composeSector({ engine, sector?, texts?, isAddonEnabled? })`                                                                                                                                                    | The program: `groups` (the engine's, less the hidden sections, renamed, plus one "Sektör" group), `sections`, `points` (engine's items then the sector's; an item tagged with an `addon` only when `isAddonEnabled(addon)` is `true`), `settings` (the sector's group or null), `term(key)`, `trialCounters` (the engine's `engine.trialCounters`, then the sector's), `trialCounts` (the sector's counts for `createTrialUsage`).                                                                                                                                                                                       |
+| `sectorSettingDefaults(settings)`, `readSectorSettings(settings, stored)`, `checkSectorSettings(settings, patch, texts?)`                                                                                        | The sector's settings: defaults; stored values read leniently (a bad one is the default); a change checked strictly (`FieldIssue[]`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `defineTrialCounters(counters)`                                                                                                                                                                                  | The trial's limits: `{ key, label, window, source? }`, the key a license limit name, the window `total`, `structure`, `monthly` or `daily`, the source `data` (default, counted by `createTrialUsage`) or `main`.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `composeTrialCounters({ counters?, sector? })`                                                                                                                                                                   | The engine's counters with its sector's: `{ counters, counts }`, what `composeSector` answers as `trialCounters` and `trialCounts`, for the data process that composes no sidebar.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `createTrialGuard({ counters, license, writes, rules?, usage, mainCounts?, texts? })`                                                                                                                            | Main's guard: `check(channel, input)` → `TrialVerdict`; `isWrite(channel)`; `usage(keys?)`, every counter's value from both sides (for `describeTrialUsage`). `usage` is asked only for the data process's counters, `mainCounts[key]()` for those counted in main.                                                                                                                                                                                                                                                                                                                                                      |
+| `trialRefusal(verdict)`                                                                                                                                                                                          | A refused verdict as an operation's refusal (`{ ok: false, code, message, fields: [], details: { counter, max } }`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `trialPeriod(window, at, timeZone)`                                                                                                                                                                              | The company's month or day at an instant: `{ from, to, fromDate, toDate }` (the ends excluded), or null for `total` and `structure`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `describeTrialUsage({ counters, usage, limits })`                                                                                                                                                                | Settings' rows: `{ key, label, window, used, max, remaining, isReached }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `createOpCaller(channels, ops, { texts? })`                                                                                                                                                                      | Calls an operation with its input parsed by the channel's schema first (a refused input is an `EngineError` `INVALID` with a field per issue).                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `saved(work, options?)`, `done(work, options?)`, `answered(work, options?)`                                                                                                                                      | An operation's answer or its refusal: `{ ok: true, id }`, `{ ok: true }` (a foreign key still in use is the `CONFLICT` refusal), the operation's own answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `refusedWithin(transaction, work)`                                                                                                                                                                               | Runs `work` in one transaction and undoes it when it answers `{ ok: false }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `refusalOf(error, { codes? })`, `isForeignKeyError(error)`                                                                                                                                                       | A thrown `ServiceError` as a `Refusal` (codes renamed on request; anything else thrown again); SQLite's broken foreign key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `EngineError`, `isEngineError(value)`                                                                                                                                                                            | The engines' refusal, a `ServiceError` with the codes `INVALID`, `NOT_FOUND`, `CONFLICT`, `WRONG_STATUS`, `FORBIDDEN`, `NOT_ENTITLED`, `LIMIT_REACHED`, `ENGINE_MODULE_OFF` (widened by an engine's own).                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `createEventBus({ inTransaction, maxDepth? })`                                                                                                                                                                   | The same-transaction hooks: `on(type, handler)` → unhook, `emit(event)`, `count(type)`; a type is `<package>.<event>` or `<package>.<entity>.<event>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `defineRecord(definition)`                                                                                                                                                                                       | A record declared once (HIZLI_URETIM §3.3): `id`, `module`, `class` (`main` or `document` with its `final` field), `channel`, `terms`, `fields` (each a kind: `text`, `code`, `number` with its scale, `integer`, `boolean`, `date`, `instant`, `time-of-day`, `choice`, `ref`, `phone`, `email`, `iban`, `vkn`, `tckn`; with `required`, `default`, `search`, `local`, `readOnly`, `help`, `specName`), `title`, `children`, `unique`, `rules`, `list` (`columns`, `defaultSort`, `filters`, `pageSize`), `import`, `export`, `print`, `bulk`, `permissions`, `trialCounter`, `sample`. Every mistake is a `TypeError`. |
+| `recordTable(definition, prefix)`, `recordColumns(definition, prefix)`, `recordTableName`, `refTable`, `sortColumn`                                                                                              | Its `@handijitcom/data` table declaration (`<prefix><id>`): a column per field, a code's folded key `<field>_key`, a phone's `<field>_e164`, a sortable text's Turkish sort key `<field>_sort`, the searched fields, a document's final field.                                                                                                                                                                                                                                                                                                                                                                           |
+| `recordSchemas(definition, texts?)`                                                                                                                                                                              | Its channels' Standard Schemas (no Zod): `input`, `query`, `id`, `version`, `bulkUpdate`, `bulkRemove`, `importRequest`, `batchId`, `print`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `checkRecordInput(definition, input, { only?, partial?, texts? })`, `checkRecordQuery(definition, query, texts?)`, `normalizeValue(field, value, texts?)`, `columnValues(columns, values)`, `fieldDigits(field)` | A save's input read field by field (issues, never a throw), a list query with its defaults, one value normalised by its kind, the columns a row is written to, a number field's digits.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `readCell(field, cell, options?)`, `writeCell(field, value, options?)`, `exportKind(field)`                                                                                                                      | A spreadsheet cell as a field's value (Turkish numbers rounded to the scale with a warning, Evet/Hayır, `GG.AA.YYYY`, an option by its label, a reference by its display text) and back (data contract §4.4).                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `recordChannels(definition, texts?)`, `recordChannelNames(definition)`                                                                                                                                           | Its channels, `<channel>:list`, `get`, `save`, `remove`, `restore`, and as declared `bulk-update`, `bulk-remove`, `export`, `import-preview`, `import-commit`, `import-undo`, `print`, each with its input schema.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `recordChannelRules(definition)`, `recordTrialRules(definition)`, `recordTrialCount(definition, prefix)`, `recordImportFields(definition, text?)`                                                                | What `@handijitcom/access`'s `defineChannelRules`, `createTrialGuard`'s `rules`, `createTrialUsage`'s `counts` and `@handijitcom/data`'s `suggestMapping` take.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `ENGINE_KIT_TEXTS`                                                                                                                                                                                               | Every sentence a user reads, in Turkish; each function takes `texts` to replace any of them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+Types: `Sector`, `SectorSpec`, `SectorSection`, `SectorScreen`, `ResolvedSection`,
+`SectorSetting`, `SectorSettingValue`, `SectorSettingsGroup`, `RegistrationItem`,
+`RegistrationPoints`, `NavItemLike`, `NavGroupLike`, `EngineShell`, `ComposeSectorOptions`,
+`ComposedSector`, `TrialCounter`, `TrialCounterSpec`, `TrialCounterSource`, `TrialCounters`,
+`TrialCountQuery`, `TrialCountDeclaration`, `SectorTrialCounter`, `ComposeTrialCountersOptions`,
+`ComposedTrialCounters`, `TrialWindow`, `TrialPeriod`, `TrialVerdict`,
+`TrialUsageRow`, `TrialGuard`, `TrialGuardOptions`, `TrialRule`, `LicenseLike`,
+`AccessCheckLike`, `DescribeTrialUsageOptions`, `StandardSchema`, `StandardResult`,
+`StandardIssue`, `SchemaInput`, `SchemaOutput`, `ChannelSpec`, `ChannelMap`, `Op`, `OpInput`,
+`OpResult`, `OpsOf`, `OpCaller`, `OpCallerOptions`, `Refusal`, `AnswerOptions`,
+`EngineErrorCode`, `EngineEvent`, `EventBus`, `EventHandler`, `EventBusOptions`,
+`EngineKitTexts`, `RecordDefinition`, `FieldDef`, `FieldKind`, `FieldKindName`, `FieldMap`,
+`FieldValue`, `TextRef`, `NumberScale`, `CodeSequence`, `FilterDef`, `FilterKind`, `FilterValue`,
+`ListColumn`, `RecordSort`, `RowOf`, `RowInput`, `RecordRowBase`, `RuleContext`,
+`SampleContext`, `RecordQuery`, `RecordPage`, `RecordAnswer`, `RecordVersion`,
+`RecordBulkUpdate`, `RecordBulkReport`, `RecordImportRequest`, `RecordImportRow`,
+`RecordImportReport`, `RecordImportCommit`, `RecordImportUndo`, `RecordExportTable`,
+`RecordPrintRequest`, `RecordPrintModel`, `RecordClient`, `RecordColumn`, `RecordColumnRole`,
+`RecordSchemas`, `CheckedQuery`, `CheckedInput`, `CheckInputOptions`, `StoredValue`,
+`ColumnValue`, `ValueResult`, `CellResult`, `ReadCellOptions`, `WriteCellOptions`,
+`RecordAction`, `RecordChannelNames`, `RecordChannels`, `RecordRequirement`.
+
+### `@handijitcom/engine-kit/sqlite`
+
+| Name                                                                                                                                   | What it does                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineEngineModule({ name, layer, tables?, steps, adopt?, after? })`                                                                  | A package's tables as a module of the chain: `name` the catalog's short name (its prefix `<name>_`), `layer` `infrastructure`, `connector`, `domain`, `engine` or `sector`; its `<name>_schema` declaration added.                                                                                                                                                                                                     |
+| `defineSectorModule(sector, { tables?, steps, adopt?, after? })`                                                                       | The sector's module, `paket_<id>`, layer `sector`.                                                                                                                                                                                                                                                                                                                                                                     |
+| `orderModules(modules)`                                                                                                                | The migration order: after what each names, otherwise the data contract's layer order, otherwise as given; duplicates, dependencies on a higher layer and cycles are `TypeError`s.                                                                                                                                                                                                                                     |
+| `migrateModules(db, modules, { transaction?, beforeModules? })`                                                                        | `@handijitcom/data`'s tables, this package's, then `beforeModules(db, transaction)` (the L0 phase), then each module, in one transaction: `[{ name, from, to }]`.                                                                                                                                                                                                                                                      |
+| `setAsideTables(db, { tables, prefix })`                                                                                               | The L0 phase's rename: each table `<prefix><name>`, its indexes and triggers dropped, each virtual table (a full-text index) dropped, all or none: `{ renamed, droppedIndexes, droppedTriggers, droppedVirtualTables }`.                                                                                                                                                                                               |
+| `moduleTables(modules)`                                                                                                                | A `TableRegistry` of every table: data's, this package's, then the modules' in migration order.                                                                                                                                                                                                                                                                                                                        |
+| `foreignSectorTables(db, modules)`                                                                                                     | The `paket_` tables in the file no module owns (another program's data).                                                                                                                                                                                                                                                                                                                                               |
+| `createEngineContext(db, options?)`                                                                                                    | `{ db, data, now, actor, journal, transaction, inTransaction, events }` for one open file; the options are `@handijitcom/data`'s context options and `maxEventDepth`.                                                                                                                                                                                                                                                  |
+| `createTrialUsage(context, { counters, counts, timeZone? })`                                                                           | `usage(keys?, at?)` and `count(key, at?)`: each counter's counted rows now (or at `at`); a counter counted in main has no count here.                                                                                                                                                                                                                                                                                  |
+| `exemptFromTrial(context, table, rowIds)`, `isTrialExempt(db, table, rowId)`                                                           | Leaves rows a sync applied out of every counter.                                                                                                                                                                                                                                                                                                                                                                       |
+| `countedRowsSql(table, alias)`, `notExemptSql(table, idColumn?)`                                                                       | The conditions of a counted row (live, not sample, not exempt) and of a row not exempt, for an engine's own counts.                                                                                                                                                                                                                                                                                                    |
+| `recordModuleStep(definition, prefix)`                                                                                                 | A record table's first migration step: `CREATE TABLE` with the common columns and each field's, a live-rows unique index per code and unique group, an index per reference and one for the default order.                                                                                                                                                                                                              |
+| `createRecordRepository(context, definition, { prefix, undo?, batches?, text?, timeZone?, maxRows?, texts? })`                         | A record's data side: `list` (keyset page, search, filters, Turkish order, the bin), `get`, `save` (add or change under the version), `remove`, `restore`, `bulkUpdate`, `bulkRemove`, `exportTable`, `importPreview`, `importCommit`, `importUndo`, `print`, `sampleSeeder`; every write one undo step, `<engine>.<record>.saved` (`removed`, `restored`) raised in its transaction.                                  |
+| `recordOps(repository, { isModuleOn?, texts? })`                                                                                       | Its operation table, one operation per channel; a module turned off refuses each as `ENGINE_MODULE_OFF`.                                                                                                                                                                                                                                                                                                               |
+| `defineRecordsModule({ name, prefix, records, steps?, after? })`                                                                       | An engine's records as one `engine` module: every record's table made by the first step, the hand-written forward steps after it.                                                                                                                                                                                                                                                                                      |
+| `createEngineDataHost({ engine, modules, records, operations?, sector?, isModuleOn?, databaseFile?, text?, timeZone?, now?, texts? })` | `@handijitcom/data`'s data host over the engine's migration chain (the sector's modules last): per open file an engine context, one undo stack, one import batch store, a repository per record and the operation table (every record's channels, each input read by its schema first, then the engine's and the sector's own operations; a name taken twice is refused). The manifest counts each record's live rows. |
+| `ENGINE_KIT_TABLES`, `ENGINE_KIT_TRIAL_EXEMPT`, `ENGINE_KIT_SCHEMA`, `ENGINE_KIT_SCHEMA_STEPS`                                         | The declarations and the migration steps of this package's tables.                                                                                                                                                                                                                                                                                                                                                     |
+
+Types: `EngineModule`, `EngineModuleSpec`, `EngineLayer`, `ModuleMigrationReport`,
+`MigrateModulesOptions`, `BeforeModules`, `SetAsideOptions`, `SetAsideReport`,
+`EngineContext`, `EngineContextOptions`, `TrialCount`, `TrialCountScope`, `TrialUsage`,
+`TrialUsageOptions`, `RecordRepository`, `RecordRepositoryOptions`, `RecordImportStep`,
+`RecordsModuleSpec`, `EngineDataHostOptions`, `EngineDataSummary`, `EngineOperations`,
+`EngineWorld`, `RecordRepositories`, `SectorData`,
+`RecordOps`, `RecordOpsOptions`.
+
+### `@handijitcom/engine-kit/testing`
+
+| Name                                                            | What it does                                                                                                                                    |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createRandom(seed)`                                            | A seeded generator of numbers in [0, 1) (mulberry32).                                                                                           |
+| `generateSteps({ seed, length, ops, draws? })`                  | A world's steps: `{ op, draws }`, an operation listed twice drawn twice as often.                                                               |
+| `runWorld({ steps, setup, exec, invariants, teardown?, log? })` | Runs the steps and checks every invariant after each; `{ at, violation }` of the first broken promise (a throw is one).                         |
+| `checkInvariants(invariants, world)`                            | Every problem as `<name>: <problem>`.                                                                                                           |
+| `shrinkSteps(steps, run)`, `violationKind(violation)`           | The shortest world that breaks the same promise (delta debugging).                                                                              |
+| `checkWorlds({ seeds, length, ops, draws?, run })`              | A world per seed; a report with the shrunk replay per failure, empty when every promise held.                                                   |
+| `createTransactionAudit(db)`                                    | `connection`, `transaction(base)`, `measure(name, work)`, `findings`: an operation that writes outside a transaction or opens two is a finding. |
+
+Types: `WorldStep`, `WorldResult`, `Invariant`, `GenerateStepsOptions`, `RunWorldOptions`,
+`CheckWorldsOptions`, `AuditedConnection`, `TransactionAudit`.
+
+## Guides
+
+### A sector package
+
+A program's `src/sector/` declares the package once and gives each process its half: the
+renderer composes the sidebar, the data process migrates the tables.
+
+```ts
+// src/sector/sector.ts (pure)
+export const SECTOR = defineSector<ComponentType, EnginePoints>({
+  id: "lastik",
+  label: "Lastikçi",
+  sections: [
+    { id: "saklama", label: "Lastik oteli" },
+    { id: "katalog", label: "Ebatlar" },
+  ],
+  screens: [
+    { id: "otel", label: "Raflar", section: "saklama", component: Raflar },
+    { id: "teslim", label: "Teslim", section: "saklama", component: Teslim },
+    { id: "ebat", label: "Ebatlar", section: "katalog", component: Ebatlar },
+  ],
+  settings: [
+    {
+      key: "raf_sayisi",
+      label: "Raf sayısı",
+      kind: "number",
+      default: 40,
+      min: 1,
+      integer: true,
+    },
+  ],
+  terms: { product: "Lastik" },
+  hide: ["seri-lot"],
+  rename: { products: "Lastikler" },
+  points: {
+    reports: [
+      { id: "lastik.otel-doluluk", label: "Otel doluluğu", run: dolulukRaporu },
+    ],
+  },
+});
+
+// The engine's renderer: one "Sektör" group, a section a tabbed page.
+const program = composeSector({
+  engine: {
+    groups: ENGINE_GROUPS, // @handijitcom/app-kit ShellNavGroup<Route>[]
+    sectorItem: (section) => ({
+      id: `sektor-${section.id}`,
+      label: section.label,
+      route: { view: "sector", section: section.id },
+    }),
+    points: ENGINE_POINTS,
+    terms: ENGINE_TERMS,
+    maxSections: 2, // the engine's rule
+    sectorGroup: { before: "system" },
+  },
+  sector: SECTOR,
+});
+// <AppShell groups={program.groups} … />
+
+// src/sector/data.ts (the data process)
+export const SECTOR_MODULE = defineSectorModule(SECTOR, {
+  tables: [PAKET_LASTIK_SLOT],
+  steps: [`CREATE TABLE paket_lastik_slot (${COMMON_COLUMNS_SQL}, …)`],
+  after: ["product"],
+});
+```
+
+The sector's settings are stored by the engine as JSON; `readSectorSettings` reads them back
+with defaults for anything missing or no longer valid, `checkSectorSettings` checks a change
+before it is saved.
+
+### Add-ons at the registration points
+
+An add-on (`sms`, `e-fatura`, `muhasebe-logo`) is a capability a program sells apart. Its code
+ships in every release; whether it is attached is the license's question, asked once at
+start-up. The engine and the sector register the add-on's items at the points as they register
+their own, each tagged with its add-on, and the program passes the license's answer:
+
+```ts
+import { composeSector } from "@handijitcom/engine-kit";
+
+const program = composeSector({
+  engine: {
+    groups: ENGINE_GROUPS,
+    sectorItem: (section) => ({
+      id: `sektor-${section.id}`,
+      label: section.label,
+    }),
+    points: {
+      reports: [
+        { id: "satis-ozeti", run: satisOzeti },
+        { id: "efatura-gonderimleri", addon: "e-fatura", run: gonderimler },
+      ],
+      senders: [{ id: "sms", addon: "sms", send: smsGonder }],
+    },
+  },
+  sector: SECTOR,
+  // @handijitcom/subscription answers it from the verified license's `addons`.
+  isAddonEnabled: (addon) => license.addons.includes(addon),
+});
+program.points.senders; // [] without the sms add-on: the engine's fallback path runs
+```
+
+- An item without `addon` always attaches; an item with one attaches only when the predicate
+  answers `true` (strictly). No predicate (a trial, a program without the license yet): no
+  add-on item attaches.
+- The predicate is asked once per add-on in a composition; a throw from it reaches the caller.
+- Every item is checked whether it attaches or not (an add-on id is lower-case letters, digits
+  and `-`; an id twice at a point is refused), so a typo fails with any license.
+- engine-kit holds no license logic: buying, the trial's "visible but closed" rule and the
+  Add-ons screen belong to `@handijitcom/subscription`.
+
+### The trial
+
+The counters are defined once and used on both sides:
+
+```ts
+// shared
+export const COUNTERS = defineTrialCounters([
+  { key: "urun", label: "ürün", window: "total" },
+  { key: "depo", label: "depo", window: "structure" },
+  { key: "belge_aylik", label: "belge", window: "monthly" },
+]);
+
+// data process
+const usage = createTrialUsage(ctx.data, {
+  counters: COUNTERS,
+  counts: [
+    { counter: "urun", table: "product_product", where: "t.status = 'active'" },
+    { counter: "depo", table: "stock_warehouse" },
+    {
+      counter: "belge_aylik",
+      table: "stocksales_document",
+      time: { column: "approved_at", kind: "instant" },
+      includeDeleted: true,
+    },
+  ],
+});
+// the sync's apply hook: exemptFromTrial(ctx.data, table, appliedIds)
+
+// main, in front of every engine channel (the desktop's and the local network devices')
+const trial = createTrialGuard({
+  counters: COUNTERS,
+  license: subscription,
+  writes: WRITE_CHANNELS,
+  rules: {
+    "products:save": (input) => (input.id === null ? "urun" : null),
+    "documents:approve": () => "belge_aylik",
+  },
+  usage: (keys) =>
+    data.request({ type: "op", channel: "trial:usage", input: { keys } }),
+});
+const verdict = await trial.check(channel, input);
+if (!verdict.ok) return trialRefusal(verdict);
+```
+
+Settings shows `describeTrialUsage({ counters, usage: await trial.usage(), limits:
+subscription.getState().limits })`.
+
+A sector package adds its counters to the engine's, each with its count, or counted in main:
+
+```ts
+// src/sector/skt/index.ts (SKT: lots in total, batch decisions opened in the month)
+defineSector({
+  id: "skt",
+  label: "Tarih takibi",
+  trialCounters: [
+    {
+      key: "parti",
+      label: "parti",
+      window: "total",
+      count: { table: "stock_lot" },
+    },
+    {
+      key: "karar_aylik",
+      label: "parti kararı",
+      window: "monthly",
+      count: {
+        table: "stocksales_batch_decision",
+        time: { column: "created_at", kind: "instant" },
+        includeDeleted: true,
+      },
+    },
+  ],
+});
+// Barkodlu: the devices paired over the local network, which only main knows
+// trialCounters: [{ key: "okutma_cihazi", label: "okutma cihazı", window: "structure", source: "main" }]
+
+// data process: the engine's counts, then the sector's
+const { counters, counts } = composeTrialCounters({
+  counters: ENGINE_COUNTERS,
+  sector,
+});
+const usage = createTrialUsage(ctx.data, {
+  counters,
+  counts: [...ENGINE_COUNTS, ...counts],
+});
+
+// main: composeSector answers the same list; a counter counted in main has its function
+const trial = createTrialGuard({
+  counters: program.trialCounters,
+  // …
+  mainCounts: {
+    okutma_cihazi: () => lan.devices().filter((d) => !d.revoked).length,
+  },
+});
+```
+
+### A 1.x file: the L0 phase
+
+A program whose 1.x file holds tables under the names its packages now take (Stok Takip 1.0's
+`product_axis`, `stock_summary`, `print_job`) migrates it with an L0 phase, in the chain's one
+transaction, after `@handijitcom/data`'s tables (so `data_legacy_map` is there) and before every
+package's:
+
+```ts
+migrateModules(db, MODULES, {
+  beforeModules: (db) => {
+    // 1. The old ids, under the 1.x names (the id's seed holds the table's name).
+    mapLegacyIds(db, {
+      companyId,
+      table: "document",
+      oldestAt,
+      rows: documentRows,
+    });
+    // 2. The 1.x program tables aside; package tables (lan_*, connect_*, accounting_export) stay.
+    setAsideTables(db, { tables: V21_PROGRAM_TABLES, prefix: "v21_" });
+  },
+});
+// 3. The packages' copies read v21_*, then the program drops v21_*.
+```
+
+`setAsideTables` drops the indexes and triggers of each table it renames (SQLite keeps their
+names on a rename, and `stock_summary_quantity_idx` is a name `domain-stock` makes again) and
+each virtual table it is given (`product_search`, with its shadow tables). Another table's
+reference to a renamed one follows it. Anything that throws undoes the chain, the L0 phase's
+work too.
+
+### An operation table and its refusals
+
+The channels' schemas (Zod 4 or any Standard Schema) type the table, and every save answers a
+refusal instead of throwing across IPC:
+
+```ts
+const channels = {
+  "products:save": { input: productInput, output: saveResult },
+  "products:remove": {
+    input: z.object({ id: z.string() }),
+    output: actionResult,
+  },
+} as const;
+
+const ops = {
+  "products:save": (input) => saved(() => products.save(input)),
+  "products:remove": ({ id }) => done(() => products.remove(id)),
+} satisfies OpsOf<typeof channels>;
+
+// A local network device's write, a script, a test: parsed exactly as IPC parses it.
+const call = createOpCaller(channels, ops);
+call("products:save", untrustedInput);
+```
+
+### A record from its definition
+
+A record is declared once; its table, checks, list, import, export, print, bulk actions and
+channels come from the declaration (HIZLI_URETIM §3.3). Only the domain's own rule is written
+by hand:
+
+```ts
+import {
+  defineRecord,
+  recordChannels,
+  recordTable,
+} from "@handijitcom/engine-kit";
+import {
+  createEngineContext,
+  createRecordRepository,
+  defineEngineModule,
+  migrateModules,
+  recordModuleStep,
+  recordOps,
+} from "@handijitcom/engine-kit/sqlite";
+
+const PRODUCT = defineRecord({
+  id: "product",
+  module: "stok",
+  class: "main",
+  channel: "products",
+  terms: { one: "product", many: "product.plural" },
+  fields: {
+    code: { kind: "code", label: "Ürün kodu", required: true, search: true },
+    name: {
+      kind: "text",
+      label: { term: "product" },
+      required: true,
+      search: true,
+    },
+    price: { kind: "number", label: "Satış fiyatı", scale: "price4", min: 0 },
+    active: { kind: "boolean", label: "Satışta", default: true },
+  },
+  title: "name",
+  rules: (row) =>
+    row.price === 0 ? [{ field: "price", message: "Fiyatı girin." }] : [],
+  list: {
+    columns: [{ field: "code" }, { field: "name" }, { field: "price" }],
+    defaultSort: { field: "name", direction: "asc" },
+    filters: [
+      { id: "active", label: "Satışta", field: "active", kind: "boolean" },
+    ],
+  },
+  import: { key: "code", headers: { code: ["stok kodu"] } },
+  bulk: { update: ["price", "active"], remove: true },
+  permissions: { read: "products.read", write: "products.write" },
+  trialCounter: "urun",
+});
+
+// The engine's module: the table and its first migration step.
+const stock = defineEngineModule({
+  name: "stocksales",
+  layer: "engine",
+  tables: [recordTable(PRODUCT, "stocksales_")],
+  steps: [recordModuleStep(PRODUCT, "stocksales_")],
+});
+migrateModules(db, [stock]);
+
+// The data process: the repository and its operation table.
+const products = createRecordRepository(createEngineContext(db), PRODUCT, {
+  prefix: "stocksales_",
+  undo, // createUndoStack(context.data, { tables: moduleTables([stock]) })
+  batches, // createImportBatchStore(database) from @handijitcom/data/node
+});
+const ops = recordOps(products, { isModuleOn });
+const channels = recordChannels(PRODUCT); // spread into the engine's contract
+
+products.save({ code: "SU-1", name: "Şişe su", price: 45000 });
+products.list({ search: "şişe", sort: { field: "price", direction: "desc" } });
+```
+
+A save is refused with the fields to correct: a value its field refuses or a required field
+left empty (`INVALID`), a code or unique group another live record holds (`CONFLICT`), a
+reference to a record that is not live and what `rules` says (`INVALID`), a stale version
+(`VERSION_CONFLICT`). A list is a keyset page: empty values last in either direction, a text by
+its Turkish sort key, a cursor bound to its order and query. The import reads csv and xlsx rows
+(`@handijitcom/data/sheet`), maps them (`recordImportFields` and `suggestMapping`), reports a dry
+run row by row (each row through the save's own checks), commits the whole file or nothing and
+takes a batch back unless someone changed its records since; `maxCreates` is what the trial
+leaves, given by main.
+
+### Verifying an engine with random worlds
+
+```ts
+const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
+  runWorld({
+    steps,
+    setup: () => createTestEngine(),
+    exec: (engine, step) => engine.call(step.op, inputFrom(step.draws)),
+    invariants: [
+      { name: "balance", check: (engine) => engine.ledger.verify() },
+      { name: "transactions", check: () => audit.findings.splice(0) },
+    ],
+    teardown: (engine) => engine.close(),
+    ...(log === undefined ? {} : { log }),
+  });
+
+expect(
+  checkWorlds({ seeds: [1, 2, 3, 5, 8], length: 60, ops: OPS, run })
+).toEqual([]);
+```
+
+### An engine's data process
+
+`createEngineDataHost` is the data process of an engine
+(`serveDataProcess(process.parentPort, host)` in `@handijitcom/data`): the host owns the file
+(its checks, backups, restore, damage), engine-kit brings the migration chain and the record
+operations.
+
+```ts
+import {
+  createEngineDataHost,
+  defineRecordsModule,
+} from "@handijitcom/engine-kit/sqlite";
+
+const RECORDS = [CATEGORY, PRODUCT];
+const host = createEngineDataHost({
+  engine: { name: "stocksales", prefix: "stocksales_" },
+  modules: [
+    PRODUCT_MODULE,
+    defineRecordsModule({
+      name: "stocksales",
+      prefix: "stocksales_",
+      records: RECORDS,
+    }),
+  ],
+  records: RECORDS,
+  operations: ({ repositories, context }) => ({
+    "stocksales:count": () => repositories.of(PRODUCT).list({}).total,
+  }),
+  sector: { modules: [SECTOR_MODULE], operations: sectorOperations },
+  isModuleOn: (module) => program.modules.includes(module),
+});
+```
+
+The file's schema version counts the chain's steps, so a step added to any module is a schema
+change the host backs the file up before.
+
+## Semantics
+
+| Case                                                      | What happens                                                                                  |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| A read while no license is in force                       | Allowed (`{ ok: true }`): reading, backups and exports stay open after the trial.             |
+| A write while no license is in force                      | `NOT_ENTITLED`, whether counted or not.                                                       |
+| A counted write at its limit                              | `LIMIT_REACHED` with the counter's sentence ("ayda en çok 1.000 belge …" for a monthly one).  |
+| A limit the license does not name                         | Unlimited.                                                                                    |
+| A sample row, a soft-deleted row, a row a sync applied    | Not counted (a deleted row is counted when the count says `includeDeleted`).                  |
+| A write from a local network device                       | Counted: it is a row of this installation.                                                    |
+| The month or day of a counter                             | The company's, in `data_company.time_zone` (default `Europe/Istanbul`), never the computer's. |
+| An event raised outside a transaction                     | `TypeError`: its hooks would write outside the emitter's transaction.                         |
+| A hook that throws                                        | The throw reaches the emitter; its transaction undoes the write and every hook's writes.      |
+| Hooks that raise each other more than 8 deep              | `TypeError` (a cycle).                                                                        |
+| A step of the migration chain fails                       | The whole chain is undone; the file is as it was.                                             |
+| The L0 phase (`beforeModules`) throws                     | The same: the whole chain is undone, the 1.x tables keep their names.                         |
+| A counter counted in main (`source: "main"`)              | Main's function gives its value; the data process has no count of it and refuses one.         |
+| An add-on item without the add-on in the license          | Not attached: its point lists the engine's and the sector's own items only.                   |
+| A file with tables newer than the program                 | `SchemaTooNewError` from `@handijitcom/data`; nothing changes.                                |
+| An operation's input its schema refuses                   | `EngineError` `INVALID`, one field per issue (`lines.0.qty`).                                 |
+| A removal of a record still referenced                    | `{ ok: false, code: "CONFLICT", message: "Bu kayıt başka kayıtlarda kullanılıyor; …" }`.      |
+| An error that is not a `ServiceError` in an answer helper | Thrown again: a fault is not a refusal.                                                       |
+| A stored sector setting of the wrong kind                 | Read as its default; `checkSectorSettings` names it when it is saved.                         |
+
+## Bundle size
+
+Measured by `npm run size` on the build of this version (unminified; a program's bundler
+minifies):
+
+| File                | Raw      | Gzip     | Brotli   | Gzip budget |
+| ------------------- | -------- | -------- | -------- | ----------- |
+| `build/index.mjs`   | 93.94 kB | 24.75 kB | 21.37 kB | 26.00 kB    |
+| `build/sqlite.mjs`  | 70.54 kB | 18.88 kB | 16.25 kB | 20.00 kB    |
+| `build/testing.mjs` | 7.00 kB  | 2.50 kB  | 2.14 kB  | 3.00 kB     |
+
+| Entry       | ESM                 | CommonJS            | Types                                       |
+| ----------- | ------------------- | ------------------- | ------------------------------------------- |
+| `.`         | `build/index.mjs`   | `build/index.cjs`   | `build/index.d.mts`, `build/index.d.ts`     |
+| `./sqlite`  | `build/sqlite.mjs`  | `build/sqlite.cjs`  | `build/sqlite.d.mts`, `build/sqlite.d.ts`   |
+| `./testing` | `build/testing.mjs` | `build/testing.cjs` | `build/testing.d.mts`, `build/testing.d.ts` |
+
+## TypeScript
+
+Types ship for ESM (`.d.mts`) and CommonJS (`.d.ts`), checked by `attw`. `OpsOf<typeof
+channels>` reads each channel's schemas through the Standard Schema interface: an operation
+receives what the input schema gives and answers what the output schema accepts, and a table
+that misses a channel does not compile. `defineSector<Component, Points>` and
+`composeSector<Item, Component, Points>` keep the program's own component, sidebar item and
+registration point types; `createEngineContext<Events>` types the event hooks, so a hook
+receives the event of its type. The declarations of the sqlite entry name `@handijitcom/data`'s
+types; a consumer has Node's types (`"types": ["node"]`).
+
+## FAQ and troubleshooting
+
+- **"createTrialUsage: the file has no enginekit_trial_exempt table"**: the file was migrated
+  without `migrateModules`; run it (it migrates this package's tables with data's).
+- **"composeSector: the engine has no sidebar section …"**: the sector hides or renames a
+  section id the engine does not have; ids are compared exactly.
+- **"emit: … was raised outside a transaction"**: raise events inside `ctx.transaction(…)`;
+  domain packages raise theirs inside their writes, so `onEvent: ctx.events.emit` is enough.
+- **"table product_axis already exists" migrating a 1.x file**: the 1.x table has the name a
+  package takes; set it aside in `beforeModules` (`setAsideTables`).
+- **"createTrialGuard: … is counted in main and needs its count in mainCounts"**: a counter
+  declared `source: "main"` (the sector's too, through `composeSector`) needs its function.
+- **A sector module has no `paket_<sector>_schema` declaration**: `@handijitcom/data` declares
+  no auxiliary table under a `paket_` prefix; the version table is still made and read by
+  `migrateModule`.
+
+## Migrating from @handijit/engine-kit
+
+`@handijitcom/engine-kit` 1.0.0 is `@handijit/engine-kit` 0.3.0 (never published) under the new
+scope, with the same entries, exports and signatures and these differences:
+
+| 0.3.0                                                                                                 | 1.0.0                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@handijit/engine-kit`, `/sqlite`, `/testing`                                                         | `@handijitcom/engine-kit`, `/sqlite`, `/testing`                                                                                                                                                 |
+| Peers `@handijit/data` ^0.9, `@handijit/decimal` ^0.1.1, `@handijit/tr` ^1.3                          | `@handijitcom/data` ^2.0.0, `@handijitcom/date` ^1.0.0, `@handijitcom/decimal` ^1.0.0, `@handijitcom/tr` ^1.1.0                                                                                  |
+| `FieldDef.sensitive` (an encrypted field)                                                             | Removed: no field is encrypted (owner's decision D32); every value is stored as it is                                                                                                            |
+| A `<field>_sort` column from `turkishSortKey`                                                         | From `sortKeyTr`, which follows `compareTr`: texts of letters and digits sort as before; a text with spaces, punctuation or marks may sort elsewhere. Rebuild stored sort keys after the upgrade |
+| A date cell `01/12/2026` in an import was refused                                                     | Read as 1 December 2026 (`parseDateTr` takes `/` as well as `.`)                                                                                                                                 |
+| `RegistrationItem` `{ id }`                                                                           | `{ id, addon? }`; `composeSector` takes `isAddonEnabled`                                                                                                                                         |
+| —                                                                                                     | `/sqlite` exports `createEngineDataHost` and `defineRecordsModule` (in 0.3.0's source, not its build)                                                                                            |
+| A field, counter, channel or point named like an `Object` member (`constructor`) read Object's member | Own properties only                                                                                                                                                                              |
+| A code taken on its own and in a unique group was named twice                                         | Once                                                                                                                                                                                             |
+
+## Contributing
+
+```bash
+npm install
+npm run verify   # lint, architecture, types, 425 tests at 100 % coverage, build, build check,
+                 # size, package lint, tarball smoke test
+```
+
+The package has unit tests only (NPM_PACKAGE.md §12); a real data process in Electron is the
+program's own test.
+
+## Releasing
+
+Update `CHANGELOG.md`, bump the version, push to `master`; `publish.yml` verifies, publishes to
+npm with provenance (the repository's `NPM_ACCESS_TOKEN` secret), tags `v<version>` and writes
+the GitHub Release. A push whose version is already on npm is skipped.
+
+## License
+
+MIT

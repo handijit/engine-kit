@@ -1,0 +1,332 @@
+// The pure entry: loads anywhere (main, the data process, a page). The list below IS the entry's
+// public contract; this file holds no logic.
+import { EngineError, isEngineError } from "./shared/errors/engine-error";
+import type { EngineErrorCode } from "./shared/errors/engine-error";
+import { createEventBus } from "./shared/events/create-event-bus";
+import type { EventBusOptions } from "./shared/events/create-event-bus";
+import {
+  answered,
+  done,
+  isForeignKeyError,
+  refusalOf,
+  refusedWithin,
+  saved,
+} from "./shared/ops/answers";
+import type { AnswerOptions, Refusal } from "./shared/ops/answers";
+import { createOpCaller } from "./shared/ops/create-op-caller";
+import type { OpCaller, OpCallerOptions } from "./shared/ops/create-op-caller";
+import { defineRecord } from "./shared/records/define-record";
+import { exportKind, readCell, writeCell } from "./shared/records/record-cells";
+import type {
+  CellResult,
+  ReadCellOptions,
+  WriteCellOptions,
+} from "./shared/records/record-cells";
+import {
+  recordChannelNames,
+  recordChannelRules,
+  recordChannels,
+  recordImportFields,
+  recordTrialCount,
+  recordTrialRules,
+} from "./shared/records/record-channels";
+import type {
+  RecordAction,
+  RecordChannelNames,
+  RecordChannels,
+  RecordRequirement,
+} from "./shared/records/record-channels";
+import {
+  recordColumns,
+  recordTableName,
+  refTable,
+  sortColumn,
+} from "./shared/records/record-columns";
+import type {
+  RecordColumn,
+  RecordColumnRole,
+} from "./shared/records/record-columns";
+import {
+  checkRecordQuery,
+  recordSchemas,
+} from "./shared/records/record-schemas";
+import type {
+  CheckedQuery,
+  RecordSchemas,
+} from "./shared/records/record-schemas";
+import { recordTable } from "./shared/records/record-table";
+import {
+  checkRecordInput,
+  columnValues,
+  fieldDigits,
+  normalizeValue,
+} from "./shared/records/record-values";
+import type {
+  CheckedInput,
+  CheckInputOptions,
+  ColumnValue,
+  StoredValue,
+  ValueResult,
+} from "./shared/records/record-values";
+import { composeSector } from "./shared/sector/compose-sector";
+import type {
+  ComposedSector,
+  ComposeSectorOptions,
+  EngineShell,
+} from "./shared/sector/compose-sector";
+import { defineSector } from "./shared/sector/define-sector";
+import {
+  checkSectorSettings,
+  readSectorSettings,
+  sectorSettingDefaults,
+} from "./shared/sector/sector-settings";
+import { ENGINE_KIT_TEXTS } from "./shared/texts/engine-kit.texts";
+import type { EngineKitTexts } from "./shared/texts/engine-kit.texts";
+import { composeTrialCounters } from "./shared/trial/compose-trial-counters";
+import type {
+  ComposedTrialCounters,
+  ComposeTrialCountersOptions,
+} from "./shared/trial/compose-trial-counters";
+import { createTrialGuard } from "./shared/trial/create-trial-guard";
+import type {
+  TrialGuard,
+  TrialGuardOptions,
+  TrialRule,
+} from "./shared/trial/create-trial-guard";
+import { defineTrialCounters } from "./shared/trial/define-trial-counters";
+import { describeTrialUsage } from "./shared/trial/describe-trial-usage";
+import type { DescribeTrialUsageOptions } from "./shared/trial/describe-trial-usage";
+import { trialPeriod } from "./shared/trial/trial-period";
+import { trialRefusal } from "./shared/trial/trial-refusal";
+import type { EngineEvent, EventBus, EventHandler } from "./types/events";
+import type {
+  ChannelMap,
+  ChannelSpec,
+  Op,
+  OpInput,
+  OpResult,
+  OpsOf,
+  SchemaInput,
+  SchemaOutput,
+  StandardIssue,
+  StandardResult,
+  StandardSchema,
+} from "./types/ops";
+import type {
+  CodeSequence,
+  FieldDef,
+  FieldKind,
+  FieldKindName,
+  FieldMap,
+  FieldValue,
+  FilterDef,
+  FilterKind,
+  FilterValue,
+  ListColumn,
+  NumberScale,
+  RecordAnswer,
+  RecordBulkReport,
+  RecordBulkUpdate,
+  RecordClient,
+  RecordDefinition,
+  RecordExportTable,
+  RecordImportCommit,
+  RecordImportReport,
+  RecordImportRequest,
+  RecordImportRow,
+  RecordImportUndo,
+  RecordPage,
+  RecordPrintModel,
+  RecordPrintRequest,
+  RecordQuery,
+  RecordRowBase,
+  RecordSort,
+  RecordVersion,
+  RowInput,
+  RowOf,
+  RuleContext,
+  SampleContext,
+  TextRef,
+} from "./types/records";
+import type {
+  NavGroupLike,
+  NavItemLike,
+  RegistrationItem,
+  RegistrationPoints,
+  ResolvedSection,
+  Sector,
+  SectorScreen,
+  SectorSection,
+  SectorSetting,
+  SectorSettingsGroup,
+  SectorSettingValue,
+  SectorSpec,
+} from "./types/sector";
+import type {
+  AccessCheckLike,
+  LicenseLike,
+  SectorTrialCounter,
+  TrialCountDeclaration,
+  TrialCounter,
+  TrialCounters,
+  TrialCounterSource,
+  TrialCounterSpec,
+  TrialCountQuery,
+  TrialPeriod,
+  TrialUsageRow,
+  TrialVerdict,
+  TrialWindow,
+} from "./types/trial";
+
+export {
+  answered,
+  checkRecordInput,
+  checkRecordQuery,
+  checkSectorSettings,
+  columnValues,
+  composeSector,
+  composeTrialCounters,
+  createEventBus,
+  createOpCaller,
+  createTrialGuard,
+  defineRecord,
+  defineSector,
+  defineTrialCounters,
+  describeTrialUsage,
+  done,
+  ENGINE_KIT_TEXTS,
+  EngineError,
+  exportKind,
+  fieldDigits,
+  isEngineError,
+  isForeignKeyError,
+  normalizeValue,
+  readCell,
+  readSectorSettings,
+  recordChannelNames,
+  recordChannelRules,
+  recordChannels,
+  recordColumns,
+  recordImportFields,
+  recordSchemas,
+  recordTable,
+  recordTableName,
+  recordTrialCount,
+  recordTrialRules,
+  refTable,
+  refusalOf,
+  refusedWithin,
+  saved,
+  sectorSettingDefaults,
+  sortColumn,
+  trialPeriod,
+  trialRefusal,
+  writeCell,
+};
+export type {
+  AccessCheckLike,
+  AnswerOptions,
+  CellResult,
+  ChannelMap,
+  ChannelSpec,
+  CheckedInput,
+  CheckedQuery,
+  CheckInputOptions,
+  CodeSequence,
+  ColumnValue,
+  ComposedSector,
+  ComposedTrialCounters,
+  ComposeSectorOptions,
+  ComposeTrialCountersOptions,
+  DescribeTrialUsageOptions,
+  EngineErrorCode,
+  EngineEvent,
+  EngineKitTexts,
+  EngineShell,
+  EventBus,
+  EventBusOptions,
+  EventHandler,
+  FieldDef,
+  FieldKind,
+  FieldKindName,
+  FieldMap,
+  FieldValue,
+  FilterDef,
+  FilterKind,
+  FilterValue,
+  LicenseLike,
+  ListColumn,
+  NavGroupLike,
+  NavItemLike,
+  NumberScale,
+  Op,
+  OpCaller,
+  OpCallerOptions,
+  OpInput,
+  OpResult,
+  OpsOf,
+  ReadCellOptions,
+  RecordAction,
+  RecordAnswer,
+  RecordBulkReport,
+  RecordBulkUpdate,
+  RecordChannelNames,
+  RecordChannels,
+  RecordClient,
+  RecordColumn,
+  RecordColumnRole,
+  RecordDefinition,
+  RecordExportTable,
+  RecordImportCommit,
+  RecordImportReport,
+  RecordImportRequest,
+  RecordImportRow,
+  RecordImportUndo,
+  RecordPage,
+  RecordPrintModel,
+  RecordPrintRequest,
+  RecordQuery,
+  RecordRequirement,
+  RecordRowBase,
+  RecordSchemas,
+  RecordSort,
+  RecordVersion,
+  Refusal,
+  RegistrationItem,
+  RegistrationPoints,
+  ResolvedSection,
+  RowInput,
+  RowOf,
+  RuleContext,
+  SampleContext,
+  SchemaInput,
+  SchemaOutput,
+  Sector,
+  SectorScreen,
+  SectorSection,
+  SectorSetting,
+  SectorSettingsGroup,
+  SectorSettingValue,
+  SectorSpec,
+  SectorTrialCounter,
+  StandardIssue,
+  StandardResult,
+  StandardSchema,
+  StoredValue,
+  TextRef,
+  TrialCountDeclaration,
+  TrialCounter,
+  TrialCounters,
+  TrialCounterSource,
+  TrialCounterSpec,
+  TrialCountQuery,
+  TrialGuard,
+  TrialGuardOptions,
+  TrialPeriod,
+  TrialRule,
+  TrialUsageRow,
+  TrialVerdict,
+  TrialWindow,
+  ValueResult,
+  WriteCellOptions,
+};

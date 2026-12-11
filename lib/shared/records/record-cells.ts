@@ -1,0 +1,218 @@
+import { searchText } from "@handijitcom/data";
+import type { WireCell } from "@handijitcom/data";
+import { fromNumber, parseDecimalText, toNumber } from "@handijitcom/decimal";
+import { instantToZonedTime } from "@handijitcom/date";
+import { parseDateTr } from "@handijitcom/tr";
+
+import type { FieldDef, TextRef } from "../../types/records";
+import { textsWith } from "../texts/engine-kit.texts";
+import type { EngineKitTexts } from "../texts/engine-kit.texts";
+import { fieldDigits, normalizeValue } from "./record-values";
+import type { StoredValue } from "./record-values";
+
+/** A cell read for a field: the value to keep (with a warning when rounded), or the refusal. */
+type CellResult =
+  | {
+      readonly ok: true;
+      readonly value: StoredValue;
+      readonly warning: string | null;
+    }
+  | { readonly ok: false; readonly message: string };
+
+/** What reading a cell needs besides the field. */
+type ReadCellOptions = {
+  /** A text as the user reads it: a term key resolved, Turkish text as it is. */
+  text?: (ref: TextRef) => string;
+  /** The id of the live record a reference cell names (by its display text), or null. */
+  findRef?: (text: string) => string | null;
+  texts?: Partial<EngineKitTexts>;
+};
+
+/** What writing a cell needs besides the field. */
+type WriteCellOptions = {
+  text?: (ref: TextRef) => string;
+  /** The display text of the record a reference names (none: not found). */
+  refText?: (id: string) => string | null | undefined;
+  /** The company's time zone, for an instant's wall clock. Default Europe/Istanbul. */
+  timeZone?: string;
+  texts?: Partial<EngineKitTexts>;
+};
+
+const TRUE_WORDS: ReadonlySet<string> = new Set([
+  "evet",
+  "e",
+  "var",
+  "x",
+  "1",
+  "true",
+  "yes",
+]);
+const FALSE_WORDS: ReadonlySet<string> = new Set([
+  "hayir",
+  "h",
+  "yok",
+  "0",
+  "false",
+  "no",
+]);
+
+// parseDateTr answers the start of the day in Türkiye time (UTC+03:00, fixed since 2016).
+const TURKIYE_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+/** `GG.AA.YYYY` as the calendar day `YYYY-MM-DD`, or null when it names no day. */
+const dottedDay = (text: string): string | null => {
+  const start = parseDateTr(text);
+  if (start === undefined) return null;
+  const day = new Date(start.getTime() + TURKIYE_OFFSET_MS);
+  return `${String(day.getUTCFullYear()).padStart(4, "0")}-${String(day.getUTCMonth() + 1).padStart(2, "0")}-${String(day.getUTCDate()).padStart(2, "0")}`;
+};
+
+/** The text of a `TextRef` as written, a term key for a term (no resolution given). */
+const plainText = (ref: TextRef): string =>
+  typeof ref === "string" ? ref : ref.term;
+
+/**
+ * Turkish number text as machine text (data contract §4.3): the comma is the decimal mark and a
+ * dot groups thousands (`1.234,56` → `1234.56`, `1.250` → `1250`), spaces dropped.
+ */
+const machineText = (text: string): string =>
+  text.replace(/\s/g, "").replaceAll(".", "").replace(",", ".");
+
+/** A number cell at the field's scale, rounded past it with the rounded warning. */
+const readNumber = (
+  field: FieldDef,
+  cell: number | string,
+  sentences: EngineKitTexts
+): CellResult => {
+  const digits = fieldDigits(field);
+  let value: number;
+  let rounded: boolean;
+  if (typeof cell === "number") {
+    try {
+      value = fromNumber(cell, digits);
+    } catch {
+      return { ok: false, message: sentences.fieldKind("bir sayı") };
+    }
+    rounded = toNumber(value, digits) !== cell;
+  } else {
+    const parsed = parseDecimalText(machineText(cell), digits);
+    if (parsed === null)
+      return { ok: false, message: sentences.fieldKind("bir sayı") };
+    value = parsed.value;
+    rounded = parsed.rounded;
+  }
+  const checked = normalizeValue(field, value, sentences);
+  return checked.ok
+    ? {
+        ok: true,
+        value: checked.value,
+        warning: rounded ? sentences.importRounded : null,
+      }
+    : checked;
+};
+
+/**
+ * A spreadsheet cell as a field's value (data contract §4.3, §4.4): a number at the field's
+ * scale from a real number or Turkish text (rounded past the scale, with a warning), a boolean
+ * from Evet/Hayır and their kin, a day from `GG.AA.YYYY` or `YYYY-MM-DD`, an option by its value
+ * or its label, a reference by the display text of the record it names; every other kind as
+ * text through `normalizeValue`. An empty cell is no value.
+ */
+const readCell = (
+  field: FieldDef,
+  cell: WireCell,
+  { text = plainText, findRef, texts }: ReadCellOptions = {}
+): CellResult => {
+  const sentences = textsWith(texts);
+  const done = (result: ReturnType<typeof normalizeValue>): CellResult =>
+    result.ok ? { ...result, warning: null } : result;
+  if (cell === null || (typeof cell === "string" && cell.trim() === ""))
+    return done(normalizeValue(field, null, texts));
+  if (field.kind === "number" || field.kind === "integer")
+    return typeof cell === "boolean"
+      ? { ok: false, message: sentences.fieldKind("bir sayı") }
+      : readNumber(field, cell, sentences);
+  if (field.kind === "boolean") {
+    if (typeof cell === "boolean") return done({ ok: true, value: cell });
+    const word = searchText(String(cell));
+    return TRUE_WORDS.has(word)
+      ? done({ ok: true, value: true })
+      : FALSE_WORDS.has(word)
+        ? done({ ok: true, value: false })
+        : done(normalizeValue(field, String(cell), texts));
+  }
+  const raw = String(cell).trim();
+  if (field.kind === "date")
+    return done(normalizeValue(field, dottedDay(raw) ?? raw, texts));
+  if (field.kind === "time-of-day")
+    return done(normalizeValue(field, raw.replace(/^(\d):/, "0$1:"), texts));
+  if (field.kind === "choice") {
+    const folded = searchText(raw);
+    const option = field.options.find(
+      (candidate) =>
+        candidate.value === raw ||
+        searchText(candidate.value) === folded ||
+        searchText(text(candidate.label)) === folded
+    );
+    return done(normalizeValue(field, option?.value ?? raw, texts));
+  }
+  if (field.kind === "ref") {
+    const id = findRef?.(raw) ?? null;
+    return id === null
+      ? { ok: false, message: sentences.refMissing }
+      : done(normalizeValue(field, id, texts));
+  }
+  return done(normalizeValue(field, raw, texts));
+};
+
+/** An exported column's kind (`@handijitcom/data/sheet`'s number format). */
+const exportKind = (
+  field: FieldDef
+): "text" | "number" | "integer" | "money" | "date" | "datetime" =>
+  field.kind === "number"
+    ? field.scale === "kurus"
+      ? "money"
+      : "number"
+    : field.kind === "integer"
+      ? "integer"
+      : field.kind === "date"
+        ? "date"
+        : field.kind === "instant"
+          ? "datetime"
+          : "text";
+
+/**
+ * A field's value as an exported cell (data contract §4.4): a scaled number as the real number
+ * it means, a day as a date, an instant as the company's wall clock, a boolean as Evet or Hayır,
+ * an option as its label, a reference as the display text of its record; text as it is.
+ */
+const writeCell = (
+  field: FieldDef,
+  value: StoredValue,
+  {
+    text = plainText,
+    refText,
+    timeZone = "Europe/Istanbul",
+    texts,
+  }: WriteCellOptions = {}
+): string | number | Date | null => {
+  if (field.kind === "boolean")
+    return value === true ? textsWith(texts).yes : textsWith(texts).no;
+  if (value === null) return null;
+  if (field.kind === "number")
+    return toNumber(value as number, fieldDigits(field));
+  if (field.kind === "date") return new Date(`${value as string}T00:00:00Z`);
+  if (field.kind === "instant") {
+    const wall = instantToZonedTime(new Date(value as string), { timeZone });
+    return new Date(`${wall.date}T${wall.time}Z`);
+  }
+  if (field.kind === "choice") {
+    const option = field.options.find((candidate) => candidate.value === value);
+    return option === undefined ? (value as string) : text(option.label);
+  }
+  if (field.kind === "ref") return refText?.(value as string) ?? null;
+  return value as string | number;
+};
+
+export type { CellResult, ReadCellOptions, WriteCellOptions };
+export { exportKind, plainText, readCell, writeCell };
