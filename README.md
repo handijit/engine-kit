@@ -699,6 +699,13 @@ products.save({ code: "SU-1", name: "Şişe su", price: 45000 });
 products.list({ search: "şişe", sort: { field: "price", direction: "desc" } });
 ```
 
+A phone field keeps a Turkish number in E.164 (data contract §6): a save and an import read it
+with `@handijitcom/tr`'s `normalizePhone`, so "0532 123 45 67", "+90 532 123 45 67",
+"532 123 45 67" and "0090 532 123 45 67" are all stored as `+905321234567` (in the field and in
+`<field>_e164`); a number it does not read (a foreign number, a short code) is `INVALID` on the
+field ("Bu alana geçerli bir telefon numarası girin."). A search that is a whole Turkish number
+finds the record in any of these forms.
+
 A save is refused with the fields to correct: a value its field refuses or a required field
 left empty (`INVALID`), a code or unique group another live record holds (`CONFLICT`), a
 reference to a record that is not live and what `rules` says (`INVALID`), a stale version

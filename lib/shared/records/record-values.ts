@@ -80,8 +80,9 @@ const shownNumber = (field: FieldDef, value: number): string =>
 /**
  * A field's value as a row keeps it, checked and normalised by its kind: text trimmed (empty is
  * no value), a whole number in its bounds, a day, an instant, a time of day, an option, a
- * reference's UUIDv7, a phone as typed (checked by `@handijitcom/tr`), an e-mail in lower case, an
- * IBAN without spaces, a VKN or TCKN as digits. No value is null (false for a boolean); whether
+ * reference's UUIDv7, a Turkish phone number in E.164 (`+905321234567`, data contract §6, read by
+ * `@handijitcom/tr`'s `normalizePhone`), an e-mail in lower case, an IBAN without spaces, a VKN or
+ * TCKN as digits. No value is null (false for a boolean); whether
  * the field may be empty is the caller's question.
  */
 const normalizeValue = (
@@ -137,10 +138,11 @@ const normalizeValue = (
       return isId(text)
         ? { ok: true, value: text }
         : { ok: false, message: sentences.refMissing };
-    case "phone":
-      return normalizePhone(text) === undefined
-        ? refuse()
-        : { ok: true, value: text };
+    case "phone": {
+      // "0532 123 45 67", "+90 532 …", "532 …" and "0090 532 …" are all "+905321234567".
+      const e164 = normalizePhone(text);
+      return e164 === undefined ? refuse() : { ok: true, value: e164 };
+    }
     case "email": {
       const email = text.toLowerCase();
       return EMAIL.test(email) ? { ok: true, value: email } : refuse();

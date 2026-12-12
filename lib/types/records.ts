@@ -37,9 +37,9 @@ type CodeSequence = {
  * - `choice`: one of fixed values, each with its label.
  * - `ref`: the id of another record of the same engine (`record`, a foreign key) or of another
  *   package's table (`table`); `display` is the field of that record a list shows.
- * - `phone` (kept as typed, with its E.164 form in `<field>_e164`, data contract §8.2), `email`
- *   (lower case), `iban` (no spaces, upper case), `vkn` and `tckn` (digits only), each checked
- *   by `@handijitcom/tr`.
+ * - `phone` (a Turkish number kept in E.164, `+905321234567`, in the field and in
+ *   `<field>_e164`, data contract §6), `email` (lower case), `iban` (no spaces, upper case),
+ *   `vkn` and `tckn` (digits only), each checked by `@handijitcom/tr`.
  */
 type FieldKind =
   | {

@@ -74,6 +74,7 @@ describe("createRecordRepository: save", () => {
       code: "su-1",
       active: true,
       kind: "goods",
+      phone: "+905321234567",
       email: "ayse@ornek.com",
       owner_tckn: "10000000146",
       note: "Rafta",
@@ -85,6 +86,7 @@ describe("createRecordRepository: save", () => {
       product.id
     ) as Record<string, unknown>;
     expect(raw.code_key).toBe("SU-1");
+    expect(raw.phone).toBe("+905321234567");
     expect(raw.phone_e164).toBe("+905321234567");
     expect(raw.active).toBe(1);
     expect(raw.owner_tckn).toBe("10000000146");
@@ -129,6 +131,45 @@ describe("createRecordRepository: save", () => {
       fields: [],
     });
     expect(world.undo.peek()?.label).toBe("Ayran 1 L kaydedildi");
+  });
+
+  test("should keep every usual form of a phone as one E.164 value and refuse what tr does not read", () => {
+    const world = openRecordWorld();
+    const forms = [
+      "0532 123 45 67",
+      "+90 532 123 45 67",
+      "532 123 45 67",
+      "0090 532 123 45 67",
+    ];
+    const saved = forms.map((phone, i) =>
+      world.products.save({ code: `T-${i}`, name: `T ${i}`, phone })
+    );
+    expect(new Set(saved.map((product) => product.phone))).toEqual(
+      new Set(["+905321234567"])
+    );
+    const changed = world.products.save({
+      id: saved[0]?.id,
+      version: 1,
+      phone: "0 (212) 555 01 02",
+    });
+    expect(changed.phone).toBe("+902125550102");
+    for (const phone of ["12", "+1 202 555 0100", "1-2-3-4-5-6-7"])
+      expect(
+        refusal(() => world.products.save({ code: "X", name: "X", phone }))
+      ).toEqual({ code: "INVALID", fields: ["phone"] });
+    expect(() =>
+      world.products.save({ code: "X", name: "X", phone: "12" })
+    ).toThrow(
+      expect.objectContaining({
+        code: "INVALID",
+        fields: [
+          {
+            field: "phone",
+            message: "Bu alana geçerli bir telefon numarası girin.",
+          },
+        ],
+      })
+    );
   });
 
   test("should refuse what the fields, the codes, the references and the rule refuse", () => {
@@ -326,6 +367,20 @@ describe("createRecordRepository: list", () => {
     expect(names({ search: "hizmet" })).toEqual([]);
     expect(names({ search: "service" })).toEqual(["Işık"]);
     expect(names({ search: "100%_" })).toEqual([]);
+    world.products.save({
+      id: world.products.list({ search: "ekmek" }).rows[0]?.id,
+      version: 1,
+      phone: "0532 123 45 67",
+    });
+    for (const search of [
+      "0532 123 45 67",
+      "+90 532 123 45 67",
+      "0090 532 123 45 67",
+      "905321234567",
+      "+90532",
+    ])
+      expect(names({ search })).toEqual(["Ekmek"]);
+    expect(names({ search: "0212 555 01 02" })).toEqual([]);
     expect(names({ filters: { kind: ["service"] } })).toEqual(["Işık"]);
     expect(names({ filters: { kind: [] } })).toHaveLength(5);
     expect(names({ filters: { active: false } })).toEqual(["Işık"]);

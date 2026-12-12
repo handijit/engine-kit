@@ -354,6 +354,40 @@ describe("record import: commit and undo", () => {
     expect(() => faulty.products.importPreview(request)).toThrow("disk");
   });
 
+  test("should import a phone in E.164 and refuse one tr does not read", () => {
+    const world = openRecordWorld();
+    const rows = [
+      ["A", "Ayran", "0532 123 45 67"],
+      ["B", "Bal", "+90 532 123 45 67"],
+      ["C", "Çay", "532 123 45 67"],
+      ["D", "Dut", "0090 532 123 45 67"],
+    ];
+    const preview = world.products.importPreview({
+      fileName: "u.csv",
+      mapping: { code: 0, name: 1, phone: 2 },
+      rows: [...rows, ["E", "Elma", "12"]],
+    });
+    expect(preview.rows[4]?.issues).toEqual([
+      {
+        field: "phone",
+        message: "Bu alana geçerli bir telefon numarası girin.",
+      },
+    ]);
+    const result = world.products.importCommit({
+      fileName: "u.csv",
+      mapping: { code: 0, name: 1, phone: 2 },
+      rows,
+    });
+    if (!result.ok) throw new Error(result.message);
+    expect(
+      world.db
+        .all<{ phone: string; phone_e164: string }>(
+          `SELECT phone, phone_e164 FROM ${PREFIX}product`
+        )
+        .flatMap((row) => [row.phone, row.phone_e164])
+    ).toEqual(Array.from({ length: 8 }, () => "+905321234567"));
+  });
+
   test("should update a record without a version step when nothing changes, and by a non-code key", () => {
     const world = openRecordWorld();
     world.products.save({ code: "A", name: "Ayran" });

@@ -1,6 +1,7 @@
-import { searchWords } from "@handijitcom/data";
+import { searchText, searchWords } from "@handijitcom/data";
 import type { SqlValue } from "@handijitcom/data/sqlite";
 import { EngineError, sortColumn } from "@handijitcom/engine-kit";
+import { normalizePhone } from "@handijitcom/tr";
 import type {
   CheckedQuery,
   EngineKitTexts,
@@ -18,7 +19,9 @@ const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
 
 /**
  * A query's search and filters as SQL (data contract §8.1): every searched word must start a
- * word of the `search` column (a record without searched fields ignores the search); `choice`
+ * word of the `search` column (a record without searched fields ignores the search), or, when a
+ * phone is searched and the whole search is a Turkish number, its E.164 form must (a phone is
+ * kept in E.164, so "0532 123 45 67" finds "+905321234567"); `choice`
  * and `ref` filters match any of their values, `boolean` the value, `range` and `date-range`
  * their bounds (both included). An empty filter value filters nothing.
  */
@@ -31,11 +34,27 @@ const filterSql = (
   const searched = Object.values(definition.fields).some(
     (field) => field.search === true
   );
-  if (searched)
-    for (const word of searchWords(query.search, MAX_WORDS)) {
-      conditions.push("(' ' || search) LIKE ? ESCAPE '\\'");
-      params.push(`% ${escapeLike(word)}%`);
+  if (searched) {
+    const words = searchWords(query.search, MAX_WORDS);
+    const phoneSearched = Object.values(definition.fields).some(
+      (field) => field.search === true && field.kind === "phone"
+    );
+    const e164 = phoneSearched ? normalizePhone(query.search) : undefined;
+    const like = "(' ' || search) LIKE ? ESCAPE '\\'";
+    if (e164 === undefined)
+      for (const word of words) {
+        conditions.push(like);
+        params.push(`% ${escapeLike(word)}%`);
+      }
+    else {
+      // A number has digits, so its words are never empty.
+      conditions.push(`((${words.map(() => like).join(" AND ")}) OR ${like})`);
+      params.push(
+        ...words.map((word) => `% ${escapeLike(word)}%`),
+        `% ${searchText(e164)}%`
+      );
     }
+  }
   const filters = new Map(
     (definition.list.filters ?? []).map((filter) => [filter.id, filter])
   );

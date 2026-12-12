@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
+### Changed
+
+- **A phone field is kept in E.164** (data contract §6): a save, a bulk update and an import read
+  it with `@handijitcom/tr`'s `normalizePhone` (as `normalizeValue` and `readCell` now return
+  it), so "0532 123 45 67", "+90 532 123 45 67", "532 123 45 67" and "0090 532 123 45 67" are
+  all stored as `+905321234567`, in the field as in `<field>_e164` (was: the field as typed). A
+  number it does not read (a foreign number, a short code, `1-2-3-4-5-6-7`) is refused as
+  `INVALID` on the field with "Bu alana geçerli bir telefon numarası girin.", as before. A
+  unique group or an import key on a phone now matches the same number in any form. A list
+  search that is a whole Turkish number also finds a searched phone by its E.164 form ("0532 123
+  45 67" finds `+905321234567`). Rows saved by 1.0.0 keep their typed value until saved again;
+  their `<field>_e164` was already E.164.
+
 ## [1.0.0] - 2026-12-12
 
 First release under the `@handijitcom` scope: previously `@handijit/engine-kit` 0.3.0,
@@ -215,5 +230,6 @@ Programı's engine (`src/main/engine/engine.ts`, `src/main/engine/context.ts`,
 - The limit's sentence wrote a thousand as `1000`; it is `1.000`.
 - Shrinking a world that broke nothing answered no steps; it answers the steps unchanged.
 
-[Unreleased]: https://github.com/handijit/engine-kit/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/handijit/engine-kit/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/handijit/engine-kit/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/handijit/engine-kit/releases/tag/v1.0.0

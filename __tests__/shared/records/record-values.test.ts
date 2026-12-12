@@ -133,12 +133,18 @@ describe("normalizeValue", () => {
       "a phone",
       { kind: "phone", label: "A" },
       "0532 123 45 67",
-      ok("0532 123 45 67"),
+      ok("+905321234567"),
     ],
     [
       "no phone",
       { kind: "phone", label: "A" },
       "123",
+      refused("Bu alana geçerli bir telefon numarası girin."),
+    ],
+    [
+      "a foreign phone",
+      { kind: "phone", label: "A" },
+      "+1 202 555 0100",
       refused("Bu alana geçerli bir telefon numarası girin."),
     ],
     [
@@ -329,5 +335,50 @@ describe("columnValues", () => {
       phone: null,
       phone_e164: null,
     });
+  });
+});
+
+describe("normalizeValue: a phone in E.164 (data contract §6)", () => {
+  const PHONE: FieldDef = { kind: "phone", label: "Telefon" };
+
+  test.each([
+    "0532 123 45 67",
+    "+90 532 123 45 67",
+    "532 123 45 67",
+    "0090 532 123 45 67",
+    "(0532) 123-45-67",
+    "0532.123.45.67",
+    " +905321234567 ",
+  ])("should keep %j as +905321234567", (typed) => {
+    expect(normalizeValue(PHONE, typed)).toEqual(ok("+905321234567"));
+  });
+
+  test("should refuse a number tr does not read, in the package's or the caller's words", () => {
+    expect(normalizeValue(PHONE, "1-2-3-4-5-6-7")).toEqual(
+      refused("Bu alana geçerli bir telefon numarası girin.")
+    );
+    expect(
+      normalizeValue(PHONE, "444 1 444", {
+        fieldKind: (kind) => `Kontrol edin: ${kind}.`,
+      })
+    ).toEqual(refused("Kontrol edin: geçerli bir telefon numarası."));
+  });
+
+  test("should give a save its phone in E.164 and refuse an unreadable one on its field", () => {
+    expect(
+      checkRecordInput(PRODUCT, {
+        code: "A",
+        name: "A",
+        phone: "0090 532 123 45 67",
+      }).values.phone
+    ).toBe("+905321234567");
+    expect(
+      checkRecordInput(PRODUCT, { code: "A", name: "A", phone: "12" }).issues
+    ).toEqual([
+      {
+        field: "phone",
+        message: "Bu alana geçerli bir telefon numarası girin.",
+      },
+    ]);
   });
 });
