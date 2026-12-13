@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-13
+
+### Fixed
+
+- `trialRefusal` now gives `details.reason` (ORTAK §10): `trialLimit` for a used-up counter,
+  `readOnly` when no license is in force (`NOT_ENTITLED`, the read-only mode), beside `counter`
+  and `max`. Engines no longer add it themselves.
+
 ## [1.7.0] - 2026-12-13
 
 ### Added

@@ -155,7 +155,7 @@ describe("refusals", () => {
     expect(log).toEqual(["kept"]);
   });
 
-  test("should give a trial verdict the refusal shape with its counter and limit", () => {
+  test("should give a trial verdict the refusal shape with its reason, counter and limit", () => {
     expect(
       trialRefusal({
         ok: false,
@@ -169,8 +169,17 @@ describe("refusals", () => {
       code: "LIMIT_REACHED",
       message: "Sınır",
       fields: [],
-      details: { counter: "urun", max: 20 },
+      details: { reason: "trialLimit", counter: "urun", max: 20 },
     });
+    expect(
+      trialRefusal({
+        ok: false,
+        code: "NOT_ENTITLED",
+        message: "Salt okunur",
+        counter: null,
+        max: null,
+      }).details
+    ).toEqual({ reason: "readOnly", counter: null, max: null });
   });
 });
 
