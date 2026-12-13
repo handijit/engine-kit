@@ -8,7 +8,7 @@ import type {
   TextRef,
 } from "../../types/records";
 import { own } from "../helpers/own.helper";
-import { isSortableKind } from "./record-columns";
+import { isSortableKind, recordColumns } from "./record-columns";
 import { checkDefault } from "./record-values";
 
 const RECORD_ID = /^[a-z][a-z0-9_]{0,40}$/;
@@ -301,11 +301,45 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
 };
 
 /**
+ * Each bond field against the bond column `@handijitcom/data` keeps (data contract §2.1): a
+ * document's field, one nullable synced column that is empty until it is written and that the
+ * store's `link` writes alone (no search text, key, E.164 or sort column moves with it).
+ */
+const checkBonds = (where: string, definition: RecordDefinition): void => {
+  // The prefix only names a reference's table; a column's count does not depend on it.
+  const columns = recordColumns(definition, "x_");
+  for (const [name, field] of Object.entries(definition.fields)) {
+    if (field.bond !== true) continue;
+    const at = `the bond "${name}"`;
+    if (definition.class !== "document")
+      fail(where, `${at}: only a document's field is a bond`);
+    if (name === definition.final) fail(where, `${at} is the final field`);
+    if (
+      field.required === true ||
+      field.default !== undefined ||
+      field.kind === "boolean"
+    )
+      fail(
+        where,
+        `${at} is empty until it is written: not required, no default, not a boolean`
+      );
+    if (field.local === true) fail(where, `${at} is synced, never local`);
+    if (field.search === true) fail(where, `${at} cannot be searched`);
+    if (columns.filter((column) => column.field === name).length > 1)
+      fail(
+        where,
+        `${at} is one column: not a code, a phone or a text the list orders by`
+      );
+  }
+};
+
+/**
  * Checks and freezes a record's declaration (HIZLI_URETIM §3.3): the id, module, class, terms
  * and channel; each field's kind and options (a scale of the data contract, choices without
  * repeats, a search only over text kinds, a default the field accepts);
  * the title, children, unique groups, list columns, default order, filters, import, export,
- * print, bulk actions, permissions and trial counter against the fields. A declaration that
+ * print, bulk actions, permissions and trial counter against the fields; each bond against its
+ * column (`checkBonds`). A declaration that
  * breaks a rule throws `TypeError` naming it, so a typo fails when the engine loads.
  */
 const defineRecord = <const F extends FieldMap>(
@@ -373,6 +407,7 @@ const defineRecord = <const F extends FieldMap>(
   )
     fail(where, "a trial counter is a license limit's key (like urun)");
   checkList(where, record);
+  checkBonds(where, record);
   checkActions(where, record);
   return Object.freeze({ ...definition });
 };

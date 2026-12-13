@@ -59,6 +59,7 @@ const valueSpec = (field: FieldDef, table: string | null): ColumnSpec => {
       ? {}
       : { nullable: true }),
     ...(field.local === true ? { local: true } : {}),
+    ...(field.bond === true ? { link: true } : {}),
     ...(field.specName === undefined ? {} : { specName: field.specName }),
   };
 };

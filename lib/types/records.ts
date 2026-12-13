@@ -99,6 +99,14 @@ type FieldDef = FieldKind & {
   readonly search?: boolean;
   /** Only this installation's value (data contract §2.6); never synced or exported. */
   readonly local?: boolean;
+  /**
+   * A bond (data contract §2.1, like `reversed_by`): the one kind of value a final document may
+   * still have written. Declared to `@handijitcom/data` as a bond column (`link`), so the sync and
+   * the merge treat it as theirs (last writer wins); a save writes it with the store's `link`.
+   * Only on a document's field that is one nullable column: not required, no default, not a
+   * boolean, local, searched, the final field, a code, a phone or a text the list orders by.
+   */
+  readonly bond?: boolean;
   /** Shown, never written by a save, an import or a bulk update: a service keeps it. */
   readonly readOnly?: boolean;
   /** One sentence under the control. */

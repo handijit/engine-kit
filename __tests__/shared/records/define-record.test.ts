@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { defineRecord } from "../../../lib/index";
+import { defineRecord, recordTable } from "../../../lib/index";
 import type { RecordDefinition } from "../../../lib/index";
 import { PRODUCT } from "../../support/records";
 
@@ -501,6 +501,106 @@ describe("defineRecord", () => {
     ],
   ])("should refuse %s", (_name, work, message) => {
     expect(work).toThrow(TypeError);
+    expect(work).toThrow(message);
+  });
+});
+
+describe("defineRecord: bonds", () => {
+  /** BASE as a document final by `expiry`, with `change` applied. */
+  const documentWith = (change: (record: Loose) => void) =>
+    define((r) => {
+      Object.assign(r, { class: "document", final: "expiry" });
+      r.fields.reversed_by = {
+        kind: "ref",
+        label: "Ters kayıt",
+        record: "product",
+        display: "name",
+        bond: true,
+      };
+      change(r);
+    });
+
+  test("should declare a document's bond as a bond column of its table", () => {
+    const record = documentWith((r) => {
+      r.fields.reason = { kind: "text", label: "Neden", bond: true };
+    })() as RecordDefinition;
+    const table = recordTable(record, "x_");
+    expect(table.linkColumns).toEqual(["reversed_by", "reason"]);
+    expect(table.columns.reversed_by).toMatchObject({
+      type: "id",
+      nullable: true,
+      link: true,
+    });
+    // A field without the option stays an ordinary column.
+    expect(table.columns.name).not.toHaveProperty("link");
+  });
+
+  test.each([
+    [
+      "a bond on a main record",
+      define((r) => (field(r, "expiry").bond = true)),
+      /only a document's field is a bond/,
+    ],
+    [
+      "a bond final field",
+      documentWith((r) => (field(r, "expiry").bond = true)),
+      /is the final field/,
+    ],
+    [
+      "a required bond",
+      documentWith((r) => (field(r, "reversed_by").required = true)),
+      /empty until it is written/,
+    ],
+    [
+      "a bond with a default",
+      documentWith((r) =>
+        Object.assign(field(r, "kind"), { default: "goods", bond: true })
+      ),
+      /empty until it is written/,
+    ],
+    [
+      "a boolean bond",
+      documentWith((r) => (field(r, "active").bond = true)),
+      /empty until it is written/,
+    ],
+    [
+      "a local bond",
+      documentWith((r) => (field(r, "reversed_by").local = true)),
+      /synced, never local/,
+    ],
+    [
+      "a searched bond",
+      documentWith((r) =>
+        Object.assign(field(r, "price"), {
+          kind: "text",
+          search: true,
+          bond: true,
+        })
+      ),
+      /cannot be searched/,
+    ],
+    [
+      "a code bond",
+      documentWith((r) =>
+        Object.assign(field(r, "code"), { required: false, bond: true })
+      ),
+      /is one column/,
+    ],
+    [
+      "a phone bond",
+      documentWith(
+        (r) => (r.fields.phone = { kind: "phone", label: "Tel", bond: true })
+      ),
+      /is one column/,
+    ],
+    [
+      "a bond the list orders by",
+      documentWith((r) =>
+        Object.assign(field(r, "name"), { required: false, bond: true })
+      ),
+      /is one column/,
+    ],
+  ])("should refuse %s", (_name, work, message) => {
     expect(work).toThrow(message);
   });
 });

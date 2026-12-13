@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
+### Added
+
+- **`bond` field option**: a document's field with `bond: true` is a bond (data contract §2.1,
+  like `reversed_by`), the one value a final document may still have written. Its column is
+  declared to `@handijitcom/data` with `link: true` (in the table's `linkColumns`), so the sync
+  and the merge treat it as a bond (last writer wins); a save, a bulk update and an import write
+  it with the store's `link`, a version each. On a final document a save may send the full form:
+  its unchanged fields are left alone, its bonds are written, and a changed non-bond field is
+  refused as before (`DOCUMENT_FINAL`, nothing of the save written). `defineRecord` refuses a
+  bond that its column cannot be: on a `main` record, the `final` field, `required`, with a
+  `default`, a `boolean`, `local`, `search`, or a field with a second column (a `code`, a
+  `phone`, a text the list orders by).
+
 ## [1.1.0] - 2026-12-12
 
 ### Changed
@@ -230,6 +245,7 @@ Programı's engine (`src/main/engine/engine.ts`, `src/main/engine/context.ts`,
 - The limit's sentence wrote a thousand as `1000`; it is `1.000`.
 - Shrinking a world that broke nothing answered no steps; it answers the steps unchanged.
 
-[Unreleased]: https://github.com/handijit/engine-kit/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/handijit/engine-kit/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/handijit/engine-kit/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/handijit/engine-kit/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/handijit/engine-kit/releases/tag/v1.0.0

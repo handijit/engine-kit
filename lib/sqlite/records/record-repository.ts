@@ -157,6 +157,11 @@ const createRecordRepository = <
       .filter(([, field]) => field.local === true)
       .map(([name]) => name)
   );
+  const bondFields = new Set(
+    Object.entries(fields)
+      .filter(([, field]) => field.bond === true)
+      .map(([name]) => name)
+  );
 
   const invalid = (issues: readonly FieldIssue[]): never => {
     throw new EngineError(sentences.invalidInput, "INVALID", {
@@ -364,18 +369,29 @@ const createRecordRepository = <
     const issues = [...refIssues(changedRefs), ...ruleIssues(after, previous)];
     if (issues.length > 0) invalid(issues);
     const written = columnValues(columns, values);
+    const stored = columnValues(columns, valuesOf(previous));
+    // A final document changes only its bonds (data contract §2.1): its other columns go to the
+    // store only when they change, and the store refuses them then (`DOCUMENT_FINAL`).
+    const final =
+      record.final !== undefined &&
+      (previous as Record<string, unknown>)[record.final] !== null;
     const versioned: Record<string, StoredValue> = {};
     const local: Record<string, StoredValue> = {};
+    const bonds: Record<string, SqlValue> = {};
     for (const column of columns) {
       if (!Object.hasOwn(written, column.name)) continue;
-      (localFields.has(column.field) ? local : versioned)[column.name] =
-        written[column.name] as StoredValue;
+      const value = written[column.name] as StoredValue;
+      if (bondFields.has(column.field)) bonds[column.name] = value as SqlValue;
+      else if (localFields.has(column.field)) local[column.name] = value;
+      else if (!final || value !== stored[column.name])
+        versioned[column.name] = value;
     }
-    let raw: Record<string, unknown> = store.update(
-      previous.id,
-      version,
-      versioned
-    );
+    let raw: Record<string, unknown> =
+      final && Object.keys(versioned).length === 0
+        ? store.require(previous.id)
+        : store.update(previous.id, version, versioned);
+    for (const [column, value] of Object.entries(bonds))
+      raw = store.link(previous.id, column, value);
     if (Object.keys(local).length > 0) raw = store.setLocal(previous.id, local);
     return toRow(raw);
   };
