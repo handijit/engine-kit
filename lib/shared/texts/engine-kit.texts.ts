@@ -48,6 +48,8 @@ type EngineKitTexts = {
   importTooMany: (max: number) => string;
   /** An import row whose key matches more than one row of the same file. */
   importDuplicateKey: string;
+  /** An import row whose choice updates a record that is not one of its candidates. */
+  importNotCandidate: string;
   /** An import undo step whose record someone changed after the import. */
   importChanged: string;
   /** The undo step of a save, a removal, a restore and a bulk action ("Ürün A kaydedildi"). */
@@ -104,6 +106,8 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
     `Deneme sürümünde en çok ${formatCount(max)} yeni kayıt daha eklenebilir. Dosyayı bölün ya da abone olun.`,
   importDuplicateKey:
     "Bu anahtar dosyada birden çok satırda var. Satırlardan birini çıkarın.",
+  importNotCandidate:
+    "Seçilen kayıt bu satırın olası mükerrerleri arasında değil. Önizlemeyi yenileyip yeniden seçin.",
   importChanged:
     "Kayıt içe aktarmadan sonra değiştirildiği için geri alınmadı.",
   undoSaved: (title: string): string => `${title} kaydedildi`,

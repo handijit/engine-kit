@@ -164,6 +164,16 @@ const checkField = (where: string, name: string, field: FieldDef): void => {
 };
 
 /** Each name of `names` must be a field of `fields` that `check` accepts. */
+/** The kinds a duplicate hint compares by their stored form. */
+const DUPLICATE_KINDS: ReadonlySet<string> = new Set([
+  "code",
+  "phone",
+  "email",
+  "iban",
+  "vkn",
+  "tckn",
+]);
+
 const checkNames = (
   where: string,
   fields: FieldMap,
@@ -243,7 +253,7 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
     );
   }
   if (definition.import !== undefined && definition.import !== false) {
-    const { key, headers = {} } = definition.import;
+    const { key, headers = {}, duplicates } = definition.import;
     if (key !== undefined)
       checkNames(where, fields, [key], "the import key", (field) =>
         field.kind === "boolean"
@@ -253,6 +263,18 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
             : null
       );
     checkNames(where, fields, Object.keys(headers), "the import headers");
+    checkNames(
+      where,
+      fields,
+      listOf(where, duplicates, "import.duplicates"),
+      "the duplicate hint",
+      (field) =>
+        !DUPLICATE_KINDS.has(field.kind)
+          ? "is not a code, a phone, an e-mail, an IBAN, a VKN or a TCKN"
+          : field.readOnly === true
+            ? "is read-only"
+            : null
+    );
     for (const [name, texts] of Object.entries(headers)) {
       if (!Array.isArray(texts) || !texts.every(isText))
         fail(where, `the import headers of "${name}" must be texts`);

@@ -17,6 +17,7 @@ import type {
   FieldDef,
   RecordDefinition,
   RecordExportTable,
+  RecordImportCandidate,
   RecordImportCommit,
   RecordImportReport,
   RecordImportRequest,
@@ -62,6 +63,15 @@ type RecordImportCoreOptions<Step extends { readonly id: number }> = {
   ) => { readonly id: string; readonly step: Step | null };
   /** Takes one step back. */
   takeBack: (step: Step) => UndoOutcome;
+  /**
+   * Needed by a definition with a duplicate hint (`import.duplicates`), else a `TypeError`:
+   * `find` answers the live records whose hint field holds `value` (a code by its folded key),
+   * `get` the live record a row's choice updates, or null.
+   */
+  duplicates?: {
+    readonly find: (field: string, value: StoredValue) => readonly string[];
+    readonly get: (id: string) => ImportedRow | null;
+  };
 };
 
 /** A record's import: a dry run, a commit and an undo by batch. */
@@ -92,6 +102,10 @@ class TooMany extends Error {
  * row goes through the save's own checks (`checkRecordInput`) and is written in a savepoint of
  * its own, so the dry run reports what a commit would do, row by row (a key twice in the file
  * included). A commit writes the file whole or not at all and keeps how to take it back.
+ *
+ * With a duplicate hint (`import.duplicates`) a row that would add a record names the live
+ * records it matches by a hint field (`candidates`, through `duplicates.find`); its choice in
+ * the request adds it anyway (the default), updates one of those candidates or skips it.
  */
 const recordImportCore = <Step extends { readonly id: number }>({
   record,
@@ -104,14 +118,44 @@ const recordImportCore = <Step extends { readonly id: number }>({
   existing,
   write,
   takeBack,
+  duplicates,
 }: RecordImportCoreOptions<Step>): RecordImportCore => {
   const sentences = textsWith(texts);
   const fields = record.fields as Readonly<Record<string, FieldDef>>;
   const schema = recordSchemas(record, texts).importRequest;
-  const keyField =
+  const declared =
     record.import === false || record.import === undefined
       ? undefined
-      : record.import.key;
+      : record.import;
+  const keyField = declared?.key;
+  const hints = declared?.duplicates;
+  if (hints !== undefined && duplicates === undefined)
+    throw new TypeError(
+      `${owner}: "${record.id}" declares a duplicate hint; it needs \`duplicates\``
+    );
+  const lookup = duplicates as NonNullable<typeof duplicates>;
+
+  /**
+   * The live records a row's values match by the hint, each with the fields it matched by; a
+   * record an earlier row of this run added is none (a dry run takes it back).
+   */
+  const candidatesOf = (
+    values: Readonly<Record<string, StoredValue>>,
+    added: ReadonlySet<string>
+  ): RecordImportCandidate[] => {
+    const found = new Map<string, string[]>();
+    for (const name of new Set(hints)) {
+      const value = values[name] ?? null;
+      if (value === null) continue;
+      for (const id of lookup.find(name, value)) {
+        if (added.has(id)) continue;
+        const matched = found.get(id);
+        if (matched === undefined) found.set(id, [name]);
+        else matched.push(name);
+      }
+    }
+    return [...found].map(([id, matched]) => ({ id, fields: matched }));
+  };
 
   /** The import request checked by the record's schema, or the refusal of what is wrong. */
   const checked = (request: unknown): PipelineRequest => {
@@ -147,6 +191,11 @@ const recordImportCore = <Step extends { readonly id: number }>({
       (entry): entry is [string, number] => entry[1] !== null
     );
     const first = request.firstRow as number;
+    const choices = new Map(
+      (request.choices ?? []).map((choice) => [choice.row, choice])
+    );
+    const added = new Set<string>();
+    let skipCount = 0;
     const seenKeys = new Set<string>();
     const report: RecordImportRow[] = [];
     const steps: Step[] = [];
@@ -155,6 +204,19 @@ const recordImportCore = <Step extends { readonly id: number }>({
     let warningCount = 0;
     rows.forEach((cells, index) => {
       const rowNumber = first + index;
+      const choice = choices.get(rowNumber);
+      if (choice?.action === "skip") {
+        skipCount += 1;
+        report.push({
+          row: rowNumber,
+          action: "skip",
+          id: null,
+          issues: [],
+          warnings: [],
+          candidates: [],
+        });
+        return;
+      }
       const issues: FieldIssue[] = [];
       const warnings: FieldIssue[] = [];
       const values: Record<string, StoredValue> = {};
@@ -185,17 +247,42 @@ const recordImportCore = <Step extends { readonly id: number }>({
           });
         seenKeys.add(seen);
       }
-      const previous =
+      let previous =
         issues.length === 0 && keyValue !== null
           ? existing(keyField as string, keyValue)
           : null;
       let id: string | null = previous?.id ?? null;
+      let candidates: RecordImportCandidate[] = [];
       if (issues.length === 0) {
         const input =
           previous === null
             ? values
             : { ...values, id: previous.id, version: previous.version };
-        const check = checkRecordInput(record, input, { texts: sentences });
+        let check = checkRecordInput(record, input, { texts: sentences });
+        if (
+          hints !== undefined &&
+          previous === null &&
+          check.issues.length === 0
+        ) {
+          candidates = candidatesOf(check.values, added);
+          if (choice?.action === "update") {
+            const chosen = candidates.some(
+              (candidate) => candidate.id === choice.id
+            )
+              ? lookup.get(choice.id)
+              : null;
+            if (chosen === null)
+              issues.push({ field: "", message: sentences.importNotCandidate });
+            else {
+              previous = chosen;
+              check = checkRecordInput(
+                record,
+                { ...values, id: chosen.id, version: chosen.version },
+                { texts: sentences }
+              );
+            }
+          }
+        }
         issues.push(...check.issues);
         if (issues.length === 0) {
           try {
@@ -203,6 +290,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
               write(rowNumber, previous, check.values)
             );
             id = written.id;
+            if (previous === null) added.add(id);
             if (written.step !== null) steps.push(written.step);
           } catch (error) {
             if (!isServiceError(error)) throw error;
@@ -226,6 +314,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
         id: action === "create" && !apply ? null : id,
         issues,
         warnings,
+        ...(hints === undefined ? {} : { candidates }),
       });
     });
     const result: RecordImportReport = {
@@ -233,6 +322,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
       updateCount,
       errorCount: report.filter((row) => row.action === "error").length,
       warningCount,
+      ...(hints === undefined ? {} : { skipCount }),
       rows: report,
     };
     if (

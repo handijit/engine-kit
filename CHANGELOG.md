@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-13
+
+### Added
+
+- **Import duplicate hint** (`import.duplicates`, service doc §4.2 "telefon ve vergi noya göre
+  mükerrer önerisi"): the fields (a code, a phone, an e-mail, an IBAN, a VKN or a TCKN) by which a
+  row that would add a record finds live records it may be, compared in their stored form (a
+  phone in E.164, a code by its folded key). The dry run and the commit report each row's
+  `candidates` (`{ id, fields }`) and `skipCount`; the request's `choices` add the row anyway
+  (default), update a candidate or skip it (`action: "skip"`). A record an earlier row of the
+  file adds is no candidate; an id that is not a candidate is the row's issue
+  (`importNotCandidate`). Served by the repository and `serviceRecordOps` through
+  `recordImportCore` (its new `duplicates` option). New types `RecordImportChoice`,
+  `RecordImportCandidate`. A definition without a hint answers as before (`choices` refused).
+
 ## [1.5.0] - 2026-12-13
 
 ### Added

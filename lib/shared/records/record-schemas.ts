@@ -9,6 +9,7 @@ import type {
   FilterValue,
   RecordBulkUpdate,
   RecordDefinition,
+  RecordImportChoice,
   RecordImportRequest,
   RecordPrintRequest,
   RecordQuery,
@@ -239,6 +240,24 @@ const isCell = (cell: unknown): boolean =>
   (typeof cell === "number" && Number.isFinite(cell));
 
 /**
+ * An import's choices: only with a duplicate hint, each for one sheet row (`new`, `skip`, or
+ * `update` with a record's id).
+ */
+const areChoices = (value: unknown, hinted: boolean): boolean => {
+  if (!hinted || !Array.isArray(value)) return false;
+  const rows = new Set<unknown>();
+  return value.every((choice: unknown) => {
+    if (!isObject(choice) || !isWhole(choice.row, 1) || rows.has(choice.row))
+      return false;
+    rows.add(choice.row);
+    const keys = Object.keys(choice).length;
+    if (choice.action === "update")
+      return typeof choice.id === "string" && isId(choice.id) && keys === 3;
+    return (choice.action === "new" || choice.action === "skip") && keys === 2;
+  });
+};
+
+/**
  * The schemas of a record's channels, made from its definition (no Zod; `~standard` only): a
  * save's input (`checkRecordInput`), a list query (`checkRecordQuery`), an id, a record and its
  * version, a bulk update (only the `bulk.update` fields) and removal, an import request (cells,
@@ -309,9 +328,20 @@ const recordSchemas = <F extends FieldMap>(
       return isIssueList(items) ? { issues: items } : { value: { items } };
     }
   );
+  const hinted =
+    record.import !== undefined &&
+    record.import !== false &&
+    record.import.duplicates !== undefined;
   const importRequest = schemaOf<RecordImportRequest>((value) => {
     if (!isObject(value)) return invalid();
-    const { fileName, rows, mapping, firstRow = 2, maxCreates } = value;
+    const {
+      fileName,
+      rows,
+      mapping,
+      firstRow = 2,
+      maxCreates,
+      choices,
+    } = value;
     if (typeof fileName !== "string" || fileName.trim() === "")
       return invalid("fileName");
     if (
@@ -334,6 +364,8 @@ const recordSchemas = <F extends FieldMap>(
     if (!isWhole(firstRow, 1)) return invalid("firstRow");
     if (maxCreates !== undefined && !isWhole(maxCreates, 0))
       return invalid("maxCreates");
+    if (choices !== undefined && !areChoices(choices, hinted))
+      return invalid("choices");
     return {
       value: {
         fileName,
@@ -343,6 +375,9 @@ const recordSchemas = <F extends FieldMap>(
         ...(maxCreates === undefined
           ? {}
           : { maxCreates: maxCreates as number }),
+        ...(choices === undefined
+          ? {}
+          : { choices: choices as RecordImportChoice[] }),
       },
     };
   });

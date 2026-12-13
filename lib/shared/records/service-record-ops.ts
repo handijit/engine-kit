@@ -189,7 +189,8 @@ const offsetOf = (cursor: string | null): number => {
  * record's display text, read through `refs`); an import finds a row's key and a reference by
  * the service's search (compared folded; a reference by one match only), writes each row by
  * `save` in a savepoint of `transaction` (raising `saved`), and keeps its undo in `batches`, an
- * undo going back through `remove` and `save` under the version the import left. A definition
+ * undo going back through `remove` and `save` under the version the import left. A duplicate
+ * hint finds its candidates by the same search (each hint field compared folded). A definition
  * with a bulk action or a print, or with an import and no `transaction`, is a `TypeError`.
  */
 const serviceRecordOps = <F extends FieldMap>(
@@ -344,6 +345,11 @@ const serviceRecordOps = <F extends FieldMap>(
           },
           existing: (key, value) =>
             matching(service, key, String(value))[0] ?? null,
+          duplicates: {
+            find: (field, value) =>
+              matching(service, field, String(value)).map((row) => row.id),
+            get: (id) => service.get(id),
+          },
           write: (row, previous, values) => {
             const before = previous as RecordServiceRow | null;
             const id = service.save(

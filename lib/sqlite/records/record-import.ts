@@ -34,6 +34,9 @@ type RecordImportStep = {
   readonly previous?: Readonly<Record<string, SqlValue>>;
 };
 
+/** How many records a duplicate hint names for one field of a row at most. */
+const MAX_CANDIDATES = 50;
+
 /** What the import needs of its repository. */
 type RecordImportOptions = {
   context: Pick<EngineContext, "db" | "data" | "transaction">;
@@ -81,6 +84,20 @@ const createRecordImport = ({
       .map((column) => column.name)
   );
 
+  /** The live records whose field holds `value` as stored (a code by its folded key column). */
+  const holding = (name: string, value: StoredValue, limit: number) => {
+    const field = fields[name] as FieldDef;
+    const column = field.kind === "code" ? `${name}_key` : name;
+    const key = field.kind === "code" ? uniqueKey(String(value)) : value;
+    return (
+      context.db
+        .prepare(
+          `SELECT id FROM ${identifier(tableName, "table name")} WHERE ${identifier(column, "column name")} = ? AND deleted_at IS NULL ORDER BY id LIMIT ?`
+        )
+        .all(key as string | number, limit) as { id: string }[]
+    ).map((row) => row.id);
+  };
+
   return recordImportCore<RecordImportStep>({
     record,
     transaction: context.transaction,
@@ -111,15 +128,12 @@ const createRecordImport = ({
         ids.has(text) ? text : (byText.get(uniqueKey(text)) ?? null);
     },
     existing: (keyField, value) => {
-      const field = fields[keyField] as FieldDef;
-      const column = field.kind === "code" ? `${keyField}_key` : keyField;
-      const key = field.kind === "code" ? uniqueKey(String(value)) : value;
-      const found = context.db
-        .prepare(
-          `SELECT id FROM ${identifier(tableName, "table name")} WHERE ${identifier(column, "column name")} = ? AND deleted_at IS NULL LIMIT 1`
-        )
-        .get(key as string | number) as { id: string } | undefined;
-      return found === undefined ? null : get(found.id);
+      const found = holding(keyField, value, 1)[0];
+      return found === undefined ? null : get(found);
+    },
+    duplicates: {
+      find: (field, value) => holding(field, value, MAX_CANDIDATES),
+      get,
     },
     write: (rowNumber, previous, values) => {
       const before =

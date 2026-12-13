@@ -286,6 +286,14 @@ type RecordDefinition<F extends FieldMap = FieldMap> = {
     | {
         readonly key?: keyof F & string;
         readonly headers?: { readonly [K in keyof F]?: readonly string[] };
+        /**
+         * The duplicate hint: the fields (a code, a phone, an e-mail, an IBAN, a VKN or a TCKN)
+         * by which a row that adds a record finds live records it may be (an account by its
+         * phone or tax number). Each is compared in its stored form (a code by its folded key,
+         * a phone in E.164); the dry run names the candidates and the matched fields, and the
+         * request's `choices` add the row anyway, update a candidate or skip it.
+         */
+        readonly duplicates?: readonly (keyof F & string)[];
       };
   /** The export's columns (default the list's); `false` for none. */
   readonly export?:
@@ -384,19 +392,45 @@ type RecordImportRequest = {
    * more is refused as `LIMIT_REACHED`. None: no limit.
    */
   readonly maxCreates?: number;
+  /**
+   * What to do with a row the duplicate hint found candidates for, by the sheet's row number
+   * (only for a definition that declares `import.duplicates`); a row without a choice is added.
+   */
+  readonly choices?: readonly RecordImportChoice[];
+};
+
+/**
+ * A row's choice over its duplicate candidates: add it as a new record (the default), update
+ * one of its candidates (`id`) with its cells, or leave it out.
+ */
+type RecordImportChoice =
+  | { readonly row: number; readonly action: "new" }
+  | { readonly row: number; readonly action: "update"; readonly id: string }
+  | { readonly row: number; readonly action: "skip" };
+
+/** A live record a row may be a duplicate of, and the hint fields it matched by. */
+type RecordImportCandidate = {
+  readonly id: string;
+  readonly fields: readonly string[];
 };
 
 /** What one row of an import does, or why it cannot. */
 type RecordImportRow = {
   /** The sheet's row number. */
   readonly row: number;
-  readonly action: "create" | "update" | "error";
+  /** `skip`: left out by its choice (only with a duplicate hint). */
+  readonly action: "create" | "update" | "skip" | "error";
   /** The record it updates, or the record a commit added. */
   readonly id: string | null;
   /** What keeps the row out, each with its field. */
   readonly issues: readonly FieldIssue[];
   /** What was changed on the way in (a number rounded to its scale). */
   readonly warnings: readonly FieldIssue[];
+  /**
+   * With a duplicate hint: the live records a row that adds one matches, in the hint's order
+   * (empty for any other row).
+   */
+  readonly candidates?: readonly RecordImportCandidate[];
 };
 
 /** A dry run's or a commit's report: the counts and every row. */
@@ -405,6 +439,8 @@ type RecordImportReport = {
   readonly updateCount: number;
   readonly errorCount: number;
   readonly warningCount: number;
+  /** With a duplicate hint: the rows left out by their choice. */
+  readonly skipCount?: number;
   readonly rows: readonly RecordImportRow[];
 };
 
@@ -503,6 +539,8 @@ export type {
   RecordClient,
   RecordDefinition,
   RecordExportTable,
+  RecordImportCandidate,
+  RecordImportChoice,
   RecordImportCommit,
   RecordImportReport,
   RecordImportRequest,
