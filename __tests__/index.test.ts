@@ -49,6 +49,7 @@ const PURE_EXPORTS = [
   "refusedWithin",
   "saved",
   "sectorSettingDefaults",
+  "serviceRecordOps",
   "sortColumn",
   "trialPeriod",
   "trialRefusal",

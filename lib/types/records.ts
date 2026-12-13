@@ -223,7 +223,11 @@ type RecordDefinition<F extends FieldMap = FieldMap> = {
   readonly class: "main" | "document";
   /** For a `document`: the field whose value makes it final. */
   readonly final?: keyof F & string;
-  /** Its channel names' base (`products` → `products:save`); default `id`. */
+  /**
+   * Its channel names' base (`products` → `products:save`); default its id with `-` for `_`.
+   * ORTAK §10 names it `module.record` (`party.account` → `party.account:save`): lower-case
+   * letters, digits and `-`, in one part or two joined by one dot.
+   */
   readonly channel?: string;
   /** The term keys of one record and of many (`product`, `product.plural`). */
   readonly terms: { readonly one: string; readonly many: string };

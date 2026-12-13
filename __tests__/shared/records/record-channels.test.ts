@@ -75,6 +75,20 @@ describe("record channels", () => {
     );
   });
 
+  test("should name ORTAK §10's channels module.record:action", () => {
+    const account = defineRecord({
+      ...(NOTE as unknown as RecordDefinition),
+      channel: "party.account",
+    });
+    expect(recordChannelNames(account)).toMatchObject({
+      list: "party.account:list",
+      restore: "party.account:restore",
+    });
+    expect(Object.keys(recordChannels(account))).toContain(
+      "party.account:save"
+    );
+  });
+
   test("should give each channel its input schema", () => {
     const channels = recordChannels(PRODUCT);
     expect(Object.isFrozen(channels)).toBe(true);

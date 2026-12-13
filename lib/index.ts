@@ -36,6 +36,15 @@ import type {
   RecordChannels,
   RecordRequirement,
 } from "./shared/records/record-channels";
+import { serviceRecordOps } from "./shared/records/service-record-ops";
+import type {
+  RecordService,
+  RecordServiceEvent,
+  RecordServiceQuery,
+  RecordServiceRow,
+  RecordServiceSave,
+  ServiceRecordOpsOptions,
+} from "./shared/records/service-record-ops";
 import {
   recordColumns,
   recordTableName,
@@ -218,6 +227,7 @@ export {
   refusedWithin,
   saved,
   sectorSettingDefaults,
+  serviceRecordOps,
   sortColumn,
   trialPeriod,
   trialRefusal,
@@ -289,6 +299,11 @@ export type {
   RecordRequirement,
   RecordRowBase,
   RecordSchemas,
+  RecordService,
+  RecordServiceEvent,
+  RecordServiceQuery,
+  RecordServiceRow,
+  RecordServiceSave,
   RecordSort,
   RecordVersion,
   Refusal,
@@ -309,6 +324,7 @@ export type {
   SectorSettingValue,
   SectorSpec,
   SectorTrialCounter,
+  ServiceRecordOpsOptions,
   StandardIssue,
   StandardResult,
   StandardSchema,

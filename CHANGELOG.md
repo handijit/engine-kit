@@ -6,6 +6,32 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-13
+
+### Added
+
+- **`serviceRecordOps(definition, service, options)`**: a record's operation table over the
+  service that owns its rows (a domain package's table, engine documents §4.1), for a record
+  `createRecordRepository` cannot keep. It serves `<channel>:list`, `get`, `save`, `remove` and
+  `restore` through the service's `list` (paged by offset; the bin lists nothing), `get`, `save`,
+  `remove` and optional `restore`, each input read by its channel's schema first, so
+  `recordChannelRules` and `recordTrialRules` guard it as they guard a repository's channels. A
+  write is one undo step (`track`) and raises `saved`, `removed` or `restored` in its transaction
+  (`emit`); refusals are answered as `recordOps` answers them (a data code such as
+  `VERSION_CONFLICT` as it is, a foreign key still held as `CONFLICT`, a module turned off as
+  `ENGINE_MODULE_OFF`). A definition with an import, export, bulk or print channel is a
+  `TypeError`. Types `RecordService`, `RecordServiceRow`, `RecordServiceQuery`,
+  `RecordServiceSave`, `RecordServiceEvent`, `ServiceRecordOpsOptions`.
+- `ENGINE_KIT_TEXTS.restoreByUndo`: a restore refused (`WRONG_STATUS`) because the record's owner
+  brings a removal back only by the undo.
+
+### Changed
+
+- **A record's `channel` may be `module.record`** (ORTAK §10): two parts of lower-case letters,
+  digits and `-` joined by one dot (`party.account` → `party.account:save`). A one-part channel
+  stays valid; two dots, an empty part or a leading dot are refused as before.
+- The pure entry's gzip budget (`scripts/report-size.mjs`) grows with `serviceRecordOps`: 28,000 B.
+
 ## [1.2.0] - 2026-12-13
 
 ### Added

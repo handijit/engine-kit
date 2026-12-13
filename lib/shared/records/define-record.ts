@@ -14,6 +14,8 @@ import { checkDefault } from "./record-values";
 const RECORD_ID = /^[a-z][a-z0-9_]{0,40}$/;
 const FIELD_NAME = /^[a-z][a-z0-9_]{0,50}$/;
 const PART_ID = /^[a-z][a-z0-9-]{0,62}$/;
+// ORTAK §10: a record's channel is `module.record` (`party.account`); one part alone stays valid.
+const CHANNEL_BASE = /^[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})?$/;
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
 const COUNTER_KEY = /^[a-z][a-z0-9_]{0,62}$/;
 const RESERVED: ReadonlySet<string> = new Set([
@@ -358,8 +360,11 @@ const defineRecord = <const F extends FieldMap>(
     fail(where, "a record belongs to a module (lower-case letters, digits, -)");
   if (record.class !== "main" && record.class !== "document")
     fail(where, "a record's class is main or document");
-  if (record.channel !== undefined && !PART_ID.test(record.channel))
-    fail(where, "a channel base is lower-case letters, digits and -");
+  if (record.channel !== undefined && !matches(CHANNEL_BASE, record.channel))
+    fail(
+      where,
+      'a channel base is lower-case letters, digits and -, or two such parts joined by one dot (like "party.account")'
+    );
   if (
     typeof record.terms !== "object" ||
     record.terms === null ||

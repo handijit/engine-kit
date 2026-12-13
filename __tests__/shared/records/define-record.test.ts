@@ -80,6 +80,9 @@ describe("defineRecord", () => {
     ["no module", define((r) => (r.module = "")), /belongs to a module/],
     ["a class", define((r) => (r.class = "ledger")), /main or document/],
     ["a channel", define((r) => (r.channel = "Ürünler")), /channel base/],
+    ["two dots", define((r) => (r.channel = "a.b.c")), /channel base/],
+    ["an empty part", define((r) => (r.channel = "party.")), /channel base/],
+    ["a dot first", define((r) => (r.channel = ".account")), /channel base/],
     ["no terms", define((r) => (r.terms = null)), /term keys/],
     [
       "an empty term",

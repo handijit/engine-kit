@@ -36,6 +36,8 @@ type EngineKitTexts = {
   refMissing: string;
   /** A record that is not there (or is in the bin when a live one was asked for). */
   recordNotFound: string;
+  /** A restore of a record whose owner brings a removal back only by the undo. */
+  restoreByUndo: string;
   /** An operation of a module the program has turned off. */
   moduleOff: string;
   /** A list's page asked for with a cursor of another order or another query. */
@@ -93,6 +95,8 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   refMissing: "Seçilen kayıt bulunamadı ya da silinmiş. Başka bir kayıt seçin.",
   recordNotFound:
     "Kayıt bulunamadı. Silinmiş olabilir; listeyi yenileyip yeniden deneyin.",
+  restoreByUndo:
+    'Bu kayıt çöp kutusundan geri getirilemez. Silindiği ekrandaki "Geri al" ile geri getirin.',
   moduleOff: "Bu bölüm bu programda kapalı.",
   staleCursor: "Liste değişti. Listeyi baştan yükleyin.",
   importRounded: "Ondalık haneler alanın hassasiyetine yuvarlandı.",
