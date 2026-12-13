@@ -14,7 +14,7 @@ import type {
   RecordServiceRow,
   ServiceRecordOpsOptions,
 } from "../../../lib/index";
-import { CATEGORY } from "../../support/records";
+import { PRODUCT } from "../../support/records";
 
 const ACCOUNT = defineRecord({
   id: "account",
@@ -117,10 +117,10 @@ describe("serviceRecordOps", () => {
 
   test("should refuse a definition with a channel a service does not serve", () => {
     expect(() =>
-      serviceRecordOps(CATEGORY, openService().service, {
+      serviceRecordOps(PRODUCT, openService().service, {
         track: (_label, work) => work(),
       })
-    ).toThrow(/"category:export"; a service's record serves/);
+    ).toThrow(/"products:bulk-update"; a service's record serves/);
   });
 
   test("should save, read, remove and restore through the service in undo steps", () => {

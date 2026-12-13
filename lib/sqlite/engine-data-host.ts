@@ -3,6 +3,7 @@ import {
   createImportBatchStore,
   importBatchTableSql,
 } from "@handijitcom/data/node";
+import type { ImportBatchStore } from "@handijitcom/data";
 import type { Database, DataHost } from "@handijitcom/data/node";
 import { createUndoStack } from "@handijitcom/data/sqlite";
 import type { UndoStack } from "@handijitcom/data/sqlite";
@@ -16,6 +17,7 @@ import type {
   EngineKitTexts,
   FieldMap,
   RecordDefinition,
+  RecordServiceImportStep,
   TextRef,
 } from "@handijitcom/engine-kit";
 
@@ -55,6 +57,11 @@ type EngineWorld = {
   /** The file's undo stack: every record write is one step of it. */
   readonly undo: UndoStack;
   readonly repositories: RecordRepositories;
+  /**
+   * The file's import batches as `serviceRecordOps` keeps a service record's import (its
+   * `batches`), beside the repositories' own in the same table.
+   */
+  readonly serviceImports: ImportBatchStore<RecordServiceImportStep>;
 };
 
 /** A sector package's data part (`src/sector/data.ts`): its tables and its own operations. */
@@ -87,6 +94,13 @@ type EngineDataHostOptions = {
   timeZone?: string;
   /** The clock in milliseconds; default `Date.now()`. */
   now?: () => number;
+  /**
+   * The attachment file names the data refers to (`attachmentFileNames(db.raw)` of
+   * `@handijitcom/domain-attachment/sqlite`), read from the file a backup copies: a backup's
+   * snapshot (`copy-to`) then names them, and `createBackupService` packs them with the
+   * database. Default none.
+   */
+  attachments?: (db: Database) => readonly string[];
   texts?: Partial<EngineKitTexts>;
 };
 
@@ -155,6 +169,7 @@ const tableExists = (db: Database, table: string): boolean =>
  * migration chain, an engine context, one undo stack and one import batch store per open file,
  * a repository for each record and the operation table: every record's channels (each input
  * read by its channel's schema first), the engine's hand-written operations and the sector's.
+ * With `attachments`, a backup's snapshot names the files the data refers to.
  *
  * The file's schema version counts the steps of the chain, so a step added to a module is a
  * schema change the host backs the file up before; the chain is also brought up to date at
@@ -171,6 +186,7 @@ const createEngineDataHost = ({
   text,
   timeZone,
   now,
+  attachments,
   texts,
 }: EngineDataHostOptions): DataHost => {
   const chain = [...modules, ...(sector?.modules ?? [])];
@@ -240,7 +256,13 @@ const createEngineDataHost = ({
         },
         all: [...made.values()],
       };
-      const world: EngineWorld = { db, context, undo, repositories };
+      const world: EngineWorld = {
+        db,
+        context,
+        undo,
+        repositories,
+        serviceImports: createImportBatchStore<RecordServiceImportStep>(db),
+      };
       const ops: Record<string, (input?: unknown) => unknown> = {};
       for (const repository of repositories.all) {
         const channels = recordChannels(repository.definition, texts);
@@ -284,6 +306,7 @@ const createEngineDataHost = ({
       ),
     }),
     emptySummary: { counts: {} },
+    ...(attachments === undefined ? {} : { attachments }),
     ...(now === undefined ? {} : { now }),
   });
 };

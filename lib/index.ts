@@ -36,10 +36,23 @@ import type {
   RecordChannels,
   RecordRequirement,
 } from "./shared/records/record-channels";
+import {
+  recordExportTable,
+  recordImportCore,
+} from "./shared/records/record-import-core";
+import type {
+  ImportedRow,
+  RecordExportOptions,
+  RecordImportCore,
+  RecordImportCoreOptions,
+  RefFieldDef,
+} from "./shared/records/record-import-core";
 import { serviceRecordOps } from "./shared/records/service-record-ops";
 import type {
   RecordService,
   RecordServiceEvent,
+  RecordServiceImportStep,
+  RecordServiceRefs,
   RecordServiceQuery,
   RecordServiceRow,
   RecordServiceSave,
@@ -228,6 +241,8 @@ export {
   saved,
   sectorSettingDefaults,
   serviceRecordOps,
+  recordExportTable,
+  recordImportCore,
   sortColumn,
   trialPeriod,
   trialRefusal,
@@ -304,6 +319,13 @@ export type {
   RecordServiceQuery,
   RecordServiceRow,
   RecordServiceSave,
+  RecordServiceImportStep,
+  RecordServiceRefs,
+  ImportedRow,
+  RecordExportOptions,
+  RecordImportCore,
+  RecordImportCoreOptions,
+  RefFieldDef,
   RecordSort,
   RecordVersion,
   Refusal,

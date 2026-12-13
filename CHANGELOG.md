@@ -6,6 +6,24 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-13
+
+### Added
+
+- **`serviceRecordOps` serves the export and the import** a definition declares (ORTAK §10):
+  `<channel>:export` pages through the service's `list` and writes each cell by the record
+  store's own rules; `import-preview`, `import-commit` and `import-undo` read and check each row
+  as a repository's import does, find the key and a reference by the service's search (folded),
+  save each row through the service in a savepoint and take a batch back through `remove` and
+  `save`. New options `transaction`, `batches`, `refs`, `timeZone`, `maxRows`; new types
+  `RecordServiceImportStep`, `RecordServiceRefs`. A bulk action or a print is still refused.
+- **`recordImportCore` and `recordExportTable`**: the import pipeline and the export table the
+  repository and the service bridge share (the repository now runs on them, unchanged).
+- **`createEngineDataHost`'s `attachments`**: the attachment file names the data refers to,
+  passed to `@handijitcom/data`'s host, so a backup's snapshot names them and
+  `createBackupService` packs them. `EngineWorld.serviceImports` is the file's import batch
+  store for `serviceRecordOps`.
+
 ## [1.4.0] - 2026-12-13
 
 ### Added

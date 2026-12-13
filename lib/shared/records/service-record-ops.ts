@@ -1,3 +1,6 @@
+import { uniqueKey } from "@handijitcom/data";
+import type { ImportBatchStore } from "@handijitcom/data";
+
 import { EngineError } from "../errors/engine-error";
 import { isForeignKeyError, refusalOf } from "../ops/answers";
 import type { Refusal } from "../ops/answers";
@@ -15,6 +18,8 @@ import type {
 import type { CheckedQuery } from "./record-schemas";
 import { recordChannelNames, recordChannels } from "./record-channels";
 import type { RecordAction } from "./record-channels";
+import { recordExportTable, recordImportCore } from "./record-import-core";
+import type { RefFieldDef } from "./record-import-core";
 import { checkRecordInput } from "./record-values";
 import type { StoredValue } from "./record-values";
 
@@ -74,6 +79,26 @@ type RecordService = {
   readonly restore?: (item: RecordVersion) => RecordServiceRow;
 };
 
+/**
+ * One step an import's undo takes back through the service (kept with its batch): a record it
+ * added (removed again) or changed (its earlier values saved back), under the version the
+ * import left it at.
+ */
+type RecordServiceImportStep = {
+  /** The sheet's row number, which an undo's report names. */
+  readonly id: number;
+  readonly rowId: string;
+  readonly op: "insert" | "update";
+  readonly version: number;
+  /** An update's earlier values of the fields it changed. */
+  readonly previous?: Readonly<Record<string, StoredValue>>;
+};
+
+/** What an export and an import read of another record a reference field names. */
+type RecordServiceRefs = (
+  record: string
+) => Pick<RecordService, "get" | "list"> | undefined;
+
 /** The events a write raises in its transaction. */
 type RecordServiceEvent = "saved" | "removed" | "restored";
 
@@ -94,6 +119,23 @@ type ServiceRecordOpsOptions = {
   /** A text as the user reads it: a term key resolved (default: the key itself). */
   text?: (ref: TextRef) => string;
   texts?: Partial<EngineKitTexts>;
+  /**
+   * A transaction that rolls back on a throw and nests (`context.transaction`): an import runs
+   * in it, each row in a savepoint of its own. Needed by a definition with an import.
+   */
+  transaction?: <T>(work: () => T) => T;
+  /** Where an import's batches are kept (`EngineWorld.serviceImports`): its commit and undo. */
+  batches?: ImportBatchStore<RecordServiceImportStep>;
+  /**
+   * The services of the records a reference field names (`field.record`), for an export's
+   * display texts and an import's lookups; none (or undefined for a record): a reference is
+   * exported empty and an import finds nothing by it.
+   */
+  refs?: RecordServiceRefs;
+  /** The company's time zone, for an exported instant. Default Europe/Istanbul. */
+  timeZone?: string;
+  /** The most rows an export reads. Default 100 000. */
+  maxRows?: number;
 };
 
 /** The actions a service's record serves. */
@@ -103,7 +145,25 @@ const SERVED: ReadonlySet<RecordAction> = new Set<RecordAction>([
   "save",
   "remove",
   "restore",
+  "export",
+  "import-preview",
+  "import-commit",
+  "import-undo",
 ]);
+
+/** The actions that throw a refusal instead of answering it (a list, an export, a dry run). */
+const THROWING: ReadonlySet<RecordAction> = new Set<RecordAction>([
+  "list",
+  "export",
+  "import-preview",
+  "import-undo",
+]);
+
+/** How many rows a lookup of an import reads at most. */
+const LOOKUP_LIMIT = 50;
+
+/** How many rows an export reads at a time. */
+const PAGE_SIZE = 500;
 
 const offsetOf = (cursor: string | null): number => {
   const offset = Number(cursor ?? 0);
@@ -113,29 +173,53 @@ const offsetOf = (cursor: string | null): number => {
 /**
  * A record's operation table over the service that owns its rows (engine documents §4.1: the
  * definition is a bond that calls its owner's service face), for a record `createRecordRepository`
- * cannot keep (its table is not the engine's `<prefix><id>`). The channels are `recordChannels`'
- * (`<channel>:list`, `get`, `save`, `remove`, `restore`), so `recordChannelRules` and
- * `recordTrialRules` guard them as they guard a repository's; each input is read by its channel's
- * schema first. As `recordOps`: a list answers its page and throws a refusal; the other actions
- * answer `{ ok: true, row }` or the refusal (`refusalOf`: a data code such as
- * `VERSION_CONFLICT` passes as it is; a foreign key still pointing at the record is `CONFLICT`);
- * a module turned off refuses each as `ENGINE_MODULE_OFF`. A write is one undo step and raises
- * its event in its transaction. A definition with a channel beyond these five (an import, an
- * export, a bulk action, a print) is a `TypeError`.
+ * cannot keep (its table is not the engine's `<prefix><id>`). The channels are `recordChannels'`
+ * (`<channel>:list`, `get`, `save`, `remove`, `restore`, and the `export` and the import
+ * (`import-preview`, `import-commit`, `import-undo`) when the definition declares them), so
+ * `recordChannelRules` and `recordTrialRules` guard them as they guard a repository's; each
+ * input is read by its channel's schema first. As `recordOps`: a list, an export, a dry run and
+ * an import's undo answer their result and throw a refusal; the other actions answer
+ * `{ ok: true, … }` or the refusal (`refusalOf`: a data code such as `VERSION_CONFLICT` passes
+ * as it is; a foreign key still pointing at the record is `CONFLICT`); a module turned off
+ * refuses each as `ENGINE_MODULE_OFF`. A write is one undo step and raises its event in its
+ * transaction.
+ *
+ * The export and the import run engine-kit's own cell rules as a repository's do
+ * (`recordExportTable`, `recordImportCore`): an export pages through `list` (a reference by its
+ * record's display text, read through `refs`); an import finds a row's key and a reference by
+ * the service's search (compared folded; a reference by one match only), writes each row by
+ * `save` in a savepoint of `transaction` (raising `saved`), and keeps its undo in `batches`, an
+ * undo going back through `remove` and `save` under the version the import left. A definition
+ * with a bulk action or a print, or with an import and no `transaction`, is a `TypeError`.
  */
 const serviceRecordOps = <F extends FieldMap>(
   definition: RecordDefinition<F>,
   service: RecordService,
-  { track, emit, isModuleOn = () => true, text, texts }: ServiceRecordOpsOptions
+  {
+    track,
+    emit,
+    isModuleOn = () => true,
+    text,
+    texts,
+    transaction,
+    batches,
+    refs,
+    timeZone,
+    maxRows = 100_000,
+  }: ServiceRecordOpsOptions
 ): Readonly<Record<string, (input?: unknown) => unknown>> => {
   const record = definition as unknown as RecordDefinition;
   const names = recordChannelNames(record);
   for (const [action, channel] of Object.entries(names)) {
     if (!SERVED.has(action as RecordAction))
       throw new TypeError(
-        `serviceRecordOps: "${record.id}" declares "${channel}"; a service's record serves list, get, save, remove and restore only`
+        `serviceRecordOps: "${record.id}" declares "${channel}"; a service's record serves list, get, save, remove, restore, export and the import only`
       );
   }
+  if (names["import-preview"] !== undefined && transaction === undefined)
+    throw new TypeError(
+      `serviceRecordOps: "${record.id}" declares an import; it needs \`transaction\``
+    );
   const sentences = textsWith(texts);
   // The record's name for one, as an undo step without a title writes it.
   const one =
@@ -156,6 +240,177 @@ const serviceRecordOps = <F extends FieldMap>(
   };
   const raise = (event: RecordServiceEvent, row: RecordServiceRow): void =>
     emit?.(event, row);
+  /** Removes a record; answers the removed row as `remove` does. */
+  const removed = (
+    item: RecordVersion,
+    previous: RecordServiceRow
+  ): RecordServiceRow => {
+    const row = service.remove(item, previous) ?? {
+      ...previous,
+      version: item.version + 1,
+      deleted_at: new Date().toISOString(),
+    };
+    raise("removed", row);
+    return row;
+  };
+
+  /** Every row an export's query finds, page by page, up to `maxRows`. */
+  const allRows = (query: CheckedQuery): RecordServiceRow[] => {
+    const rows: RecordServiceRow[] = [];
+    if (query.deleted === "only") return rows;
+    for (;;) {
+      const page = service.list({
+        search: query.search.trim(),
+        filters: query.filters,
+        sort: query.sort,
+        offset: rows.length,
+        limit: Math.min(PAGE_SIZE, maxRows - rows.length),
+      });
+      rows.push(...page.rows);
+      if (
+        page.rows.length === 0 ||
+        rows.length >= page.total ||
+        rows.length >= maxRows
+      )
+        return rows;
+    }
+  };
+
+  /** The live rows whose `field` reads `value` (folded), among what a search finds. */
+  const matching = (
+    owner: Pick<RecordService, "list">,
+    field: string,
+    value: string
+  ): readonly RecordServiceRow[] => {
+    const key = uniqueKey(value);
+    return owner
+      .list({
+        search: value,
+        filters: {},
+        sort: { field, direction: "asc" },
+        offset: 0,
+        limit: LOOKUP_LIMIT,
+      })
+      .rows.filter((row) => {
+        const shown = row[field];
+        return (
+          shown !== null &&
+          shown !== undefined &&
+          uniqueKey(String(shown)) === key
+        );
+      });
+  };
+
+  /** The display texts of the records a reference field names, by their service. */
+  const refTexts = (
+    field: RefFieldDef,
+    ids: readonly string[]
+  ): Map<string, string | null> => {
+    const found = new Map<string, string | null>();
+    const owner = refs?.(field.record);
+    if (owner === undefined) return found;
+    for (const id of new Set(ids)) {
+      const row = owner.get(id);
+      if (row === null) continue;
+      const shown = row[field.display];
+      found.set(
+        id,
+        shown === null || shown === undefined ? null : String(shown)
+      );
+    }
+    return found;
+  };
+
+  const imports =
+    names["import-preview"] === undefined
+      ? null
+      : recordImportCore<RecordServiceImportStep>({
+          record,
+          transaction: transaction as <T>(work: () => T) => T,
+          ...(batches === undefined ? {} : { batches }),
+          owner: `serviceRecordOps(${record.id})`,
+          ...(text === undefined ? {} : { text }),
+          ...(texts === undefined ? {} : { texts }),
+          refFinder: (field) => {
+            const owner = refs?.(field.record);
+            return (value) => {
+              if (owner === undefined) return null;
+              if (owner.get(value) !== null) return value;
+              const hits = matching(owner, field.display, value);
+              return hits.length === 1
+                ? (hits[0] as RecordServiceRow).id
+                : null;
+            };
+          },
+          existing: (key, value) =>
+            matching(service, key, String(value))[0] ?? null,
+          write: (row, previous, values) => {
+            const before = previous as RecordServiceRow | null;
+            const id = service.save(
+              {
+                id: before?.id ?? null,
+                version: before?.version ?? null,
+                values,
+              },
+              before
+            );
+            const saved = required(id);
+            raise("saved", saved);
+            if (before === null)
+              return {
+                id,
+                step: {
+                  id: row,
+                  rowId: id,
+                  op: "insert",
+                  version: saved.version,
+                },
+              };
+            if (saved.version === before.version) return { id, step: null };
+            const earlier: Record<string, StoredValue> = {};
+            for (const [name, value] of Object.entries(values)) {
+              const was = (
+                Object.hasOwn(before, name) ? before[name] : null
+              ) as StoredValue;
+              if (JSON.stringify(was) !== JSON.stringify(value))
+                earlier[name] = was;
+            }
+            return {
+              id,
+              step: {
+                id: row,
+                rowId: id,
+                op: "update",
+                version: saved.version,
+                previous: earlier,
+              },
+            };
+          },
+          takeBack: (step) => {
+            const row = service.get(step.rowId);
+            if (row === null || row.version !== step.version)
+              return {
+                done: 0,
+                skipped: [{ id: step.id, reason: sentences.importChanged }],
+              };
+            if (step.op === "insert")
+              removed({ id: row.id, version: row.version }, row);
+            else {
+              service.save(
+                {
+                  id: row.id,
+                  version: row.version,
+                  values: step.previous as Readonly<
+                    Record<string, StoredValue>
+                  >,
+                },
+                row
+              );
+              raise("saved", required(row.id));
+            }
+            return { done: 1, skipped: [] };
+          },
+        });
 
   const work = {
     [names.list as string]: (query: CheckedQuery) => {
@@ -196,15 +451,10 @@ const serviceRecordOps = <F extends FieldMap>(
     },
     [names.remove as string]: (item: RecordVersion) => {
       const previous = required(item.id);
-      return track(sentences.undoRemoved(titleOf(previous)), () => {
-        const row = service.remove(item, previous) ?? {
-          ...previous,
-          version: item.version + 1,
-          deleted_at: new Date().toISOString(),
-        };
-        raise("removed", row);
-        return { ok: true, row };
-      });
+      return track(sentences.undoRemoved(titleOf(previous)), () => ({
+        ok: true,
+        row: removed(item, previous),
+      }));
     },
     [names.restore as string]: (item: RecordVersion) => {
       const { restore } = service;
@@ -216,6 +466,27 @@ const serviceRecordOps = <F extends FieldMap>(
         return { ok: true, row };
       });
     },
+    ...(names.export === undefined
+      ? {}
+      : {
+          [names.export]: (query: CheckedQuery) =>
+            recordExportTable(record, allRows(query), {
+              ...(text === undefined ? {} : { text }),
+              refTexts,
+              ...(timeZone === undefined ? {} : { timeZone }),
+              ...(texts === undefined ? {} : { texts }),
+            }),
+        }),
+    ...(imports === null
+      ? {}
+      : {
+          [names["import-preview"] as string]: (input: unknown) =>
+            imports.preview(input),
+          [names["import-commit"] as string]: (input: unknown) =>
+            imports.commit(input),
+          [names["import-undo"] as string]: (batchId: number) =>
+            imports.undo(batchId),
+        }),
   };
   const call = createOpCaller(recordChannels(record, texts), work as never, {
     texts,
@@ -226,29 +497,30 @@ const serviceRecordOps = <F extends FieldMap>(
   };
   const ops: Record<string, (input?: unknown) => unknown> = {};
   for (const [action, channel] of Object.entries(names))
-    ops[channel] =
-      action === "list"
-        ? (input?: unknown): unknown => {
+    ops[channel] = THROWING.has(action as RecordAction)
+      ? (input?: unknown): unknown => {
+          moduleOn();
+          return call(channel, input);
+        }
+      : (input?: unknown): unknown => {
+          try {
             moduleOn();
             return call(channel, input);
+          } catch (error) {
+            return refusalOf(
+              isForeignKeyError(error)
+                ? new EngineError(sentences.inUse, "CONFLICT")
+                : error
+            ) satisfies Refusal;
           }
-        : (input?: unknown): unknown => {
-            try {
-              moduleOn();
-              return call(channel, input);
-            } catch (error) {
-              return refusalOf(
-                isForeignKeyError(error)
-                  ? new EngineError(sentences.inUse, "CONFLICT")
-                  : error
-              ) satisfies Refusal;
-            }
-          };
+        };
   return Object.freeze(ops);
 };
 
 export type {
   RecordService,
+  RecordServiceImportStep,
+  RecordServiceRefs,
   RecordServiceEvent,
   RecordServiceQuery,
   RecordServiceRow,

@@ -50,6 +50,8 @@ const PURE_EXPORTS = [
   "saved",
   "sectorSettingDefaults",
   "serviceRecordOps",
+  "recordExportTable",
+  "recordImportCore",
   "sortColumn",
   "trialPeriod",
   "trialRefusal",

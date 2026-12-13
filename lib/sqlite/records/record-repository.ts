@@ -22,11 +22,10 @@ import {
   columnValues,
   ENGINE_KIT_TEXTS,
   EngineError,
-  exportKind,
   recordColumns,
   recordTable,
   refTable,
-  writeCell,
+  recordExportTable,
 } from "@handijitcom/engine-kit";
 import type {
   CheckedQuery,
@@ -45,6 +44,7 @@ import type {
   RecordPrintModel,
   RecordPrintRequest,
   RecordVersion,
+  RefFieldDef,
   RowOf,
   StoredValue,
   TextRef,
@@ -602,11 +602,10 @@ const createRecordRepository = <
 
   /** The display text of the records a reference field names, read in chunks. */
   const refTexts = (
-    field: FieldDef,
+    field: RefFieldDef,
     ids: readonly string[]
   ): Map<string, string | null> => {
     const found = new Map<string, string | null>();
-    if (field.kind !== "ref" && field.kind !== "ref-list") return found;
     const target = identifier(refTable(field, prefix) as string, "table name");
     const display = identifier(field.display, "column name");
     const unique = [...new Set(ids)];
@@ -623,43 +622,17 @@ const createRecordRepository = <
     return found;
   };
 
-  const exportTable = (query?: unknown): RecordExportTable => {
-    const rows = allRows(query);
-    const names =
-      (record.export === false ? undefined : record.export?.columns) ??
-      record.list.columns.map((column) => column.field);
-    const lookups = new Map(
-      names.map((name) => {
-        const field = fields[name] as FieldDef;
-        const ids = rows
-          .flatMap((row) => (row as Record<string, unknown>)[name])
-          .filter((id): id is string => typeof id === "string");
-        return [name, refTexts(field, ids)];
-      })
+  const exportTable = (query?: unknown): RecordExportTable =>
+    recordExportTable(
+      record,
+      allRows(query) as unknown as readonly Readonly<Record<string, unknown>>[],
+      {
+        text: show,
+        refTexts,
+        ...(timeZone === undefined ? {} : { timeZone }),
+        texts: sentences,
+      }
     );
-    return {
-      name: show({ term: record.terms.many }),
-      columns: names.map((name) => ({
-        header: show((fields[name] as FieldDef).label),
-        kind: exportKind(fields[name] as FieldDef),
-      })),
-      rows: rows.map((row) =>
-        names.map((name) =>
-          writeCell(
-            fields[name] as FieldDef,
-            (row as Record<string, StoredValue>)[name] as StoredValue,
-            {
-              text: show,
-              refText: (id) =>
-                (lookups.get(name) as Map<string, string | null>).get(id),
-              ...(timeZone === undefined ? {} : { timeZone }),
-              texts: sentences,
-            }
-          )
-        )
-      ),
-    };
-  };
 
   const print = (request: RecordPrintRequest): RecordPrintModel<RowOf<F>> => {
     const declared =

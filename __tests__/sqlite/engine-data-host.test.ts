@@ -243,6 +243,48 @@ describe("createEngineDataHost", () => {
     sectorTaken.close();
   });
 
+  test("should name the data's attachments in a backup's snapshot", () => {
+    const file = `${"a".repeat(64)}.png`;
+    const seen: EngineWorld[] = [];
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+      operations: (world) => {
+        seen.push(world);
+        return {};
+      },
+      attachments: (db) =>
+        (
+          db.prepare("SELECT name FROM demo_category").all() as {
+            name: string;
+          }[]
+        ).map((row) => (row.name === "Görsel" ? file : "../dışarı")),
+    });
+    const { ask, op, data } = open(host);
+    op("category:save", { name: "Görsel" });
+    op("category:save", { name: "Kaçak" });
+    expect(ask({ type: "attachments" })).toMatchObject({
+      ok: true,
+      result: [file],
+    });
+    expect(
+      ask({ type: "copy-to", path: join(data, "kopya.db") })
+    ).toMatchObject({ ok: true, result: { attachments: [file] } });
+    expect(seen[0]?.serviceImports.get(1)).toBeUndefined();
+    host.close();
+    const plain = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+    });
+    expect(open(plain).ask({ type: "attachments" })).toMatchObject({
+      ok: true,
+      result: [],
+    });
+    plain.close();
+  });
+
   test("should count a record whose table a copy does not have yet as none", () => {
     const later = defineRecord({
       ...CATEGORY,
