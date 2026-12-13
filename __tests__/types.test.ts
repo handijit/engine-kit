@@ -40,6 +40,15 @@ const NOTE = defineRecord({
     done: { kind: "boolean", label: "Bitti" },
     tags: { kind: "ref-list", label: "Etiket", record: "tag", display: "name" },
     due: { kind: "wall-time", label: "Saat" },
+    shares: {
+      kind: "rows",
+      label: "Paylar",
+      columns: {
+        stage: { kind: "text", label: "Aşama", required: true },
+        percent: { kind: "number", label: "Yüzde", scale: "pct2" },
+        paid: { kind: "boolean", label: "Ödendi" },
+      },
+    },
   },
   title: "title",
   list: {
@@ -56,6 +65,11 @@ describe("type surface", () => {
     expectTypeOf<Row["done"]>().toEqualTypeOf<boolean>();
     expectTypeOf<Row["tags"]>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<Row["due"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<Row["shares"][number]["stage"]>().toEqualTypeOf<string>();
+    expectTypeOf<Row["shares"][number]["percent"]>().toEqualTypeOf<
+      number | null
+    >();
+    expectTypeOf<Row["shares"][number]["paid"]>().toEqualTypeOf<boolean>();
     expectTypeOf<RowInput<typeof NOTE.fields>["tags"]>().toEqualTypeOf<
       readonly string[] | null | undefined
     >();

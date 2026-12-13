@@ -30,6 +30,10 @@ type EngineKitTexts = {
   fieldAbove: (max: string) => string;
   /** A field the record does not have, or one a bulk update may not set. */
   fieldUnknown: string;
+  /** A `rows` field's cell refused: the row's number from 1, the column's label, why. */
+  rowsCell: (row: number, column: string, message: string) => string;
+  /** A `rows` field given more rows than it keeps. */
+  rowsTooMany: (max: number) => string;
   /** A code or a unique field another live record has. */
   valueTaken: string;
   /** A reference to a record that is not there or is deleted. */
@@ -93,6 +97,10 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   fieldBelow: (min: string): string => `En az ${min} girin.`,
   fieldAbove: (max: string): string => `En çok ${max} girin.`,
   fieldUnknown: "Bu alan burada değiştirilemez.",
+  rowsCell: (row: number, column: string, message: string): string =>
+    `${formatCount(row)}. satır, ${column}: ${message}`,
+  rowsTooMany: (max: number): string =>
+    `En çok ${formatCount(max)} satır girin.`,
   valueTaken: "Bu değer başka bir kayıtta kullanılıyor. Başka bir değer girin.",
   refMissing: "Seçilen kayıt bulunamadı ya da silinmiş. Başka bir kayıt seçin.",
   recordNotFound:

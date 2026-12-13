@@ -10,13 +10,20 @@ import {
   sortKeyTr,
 } from "@handijitcom/tr";
 
-import type { FieldDef, FieldMap, RecordDefinition } from "../../types/records";
+import type {
+  FieldDef,
+  FieldMap,
+  RecordDefinition,
+  RowsColumnDef,
+  RowsRow,
+} from "../../types/records";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import type { RecordColumn } from "./record-columns";
 
-/** A field's value as a row keeps it (a `ref-list`'s as its ids). */
-type StoredValue = string | number | boolean | readonly string[] | null;
+/** A field's value as a row keeps it (a `ref-list`'s as its ids, a `rows` field's as its rows). */
+type StoredValue =
+  string | number | boolean | readonly string[] | readonly RowsRow[] | null;
 
 /** A value read for a field: what to keep, or the sentence that refuses it. */
 type ValueResult =
@@ -49,6 +56,8 @@ const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const WALL_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/;
 /** The most ids a `ref-list` keeps. */
 const MAX_REFS = 1000;
+/** The most rows a `rows` field keeps when its definition does not say. */
+const MAX_ROWS = 100;
 const WHITESPACE = /\s+/g;
 /** The words a refusal says a field takes. */
 const KIND_WORDS: Readonly<Record<string, string>> = {
@@ -64,6 +73,7 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
   choice: "listedeki seçeneklerden birini",
   ref: "listeden bir kayıt",
   "ref-list": "listeden kayıtlar",
+  rows: "satırlar",
   phone: "geçerli bir telefon numarası",
   email: "geçerli bir e-posta adresi",
   iban: "geçerli bir IBAN",
@@ -102,12 +112,67 @@ const normalizeRefs = (value: readonly unknown[]): readonly string[] | null => {
     : null;
 };
 
+/** The text of a column's label as written, a term key for a term (no resolution here). */
+const labelText = (column: RowsColumnDef): string =>
+  typeof column.label === "string" ? column.label : column.label.term;
+
+/**
+ * A `rows` field's value: at most `maxRows` rows, each an object of the field's columns only,
+ * each cell checked as a field of the column's kind (a required one filled) and every column
+ * kept (none: null, a boolean false). The first refused cell names its row and column.
+ */
+const normalizeRows = (
+  field: Extract<FieldDef, { kind: "rows" }>,
+  value: unknown,
+  texts: Partial<EngineKitTexts>
+): ValueResult => {
+  const sentences = textsWith(texts);
+  const refuse: ValueResult = {
+    ok: false,
+    message: sentences.fieldKind(KIND_WORDS.rows as string),
+  };
+  if (!Array.isArray(value)) return refuse;
+  const max = field.maxRows ?? MAX_ROWS;
+  if (value.length > max)
+    return { ok: false, message: sentences.rowsTooMany(max) };
+  const columns = Object.entries(field.columns);
+  const rows: Record<string, unknown>[] = [];
+  for (const [index, given] of value.entries()) {
+    if (
+      typeof given !== "object" ||
+      given === null ||
+      Array.isArray(given) ||
+      Object.keys(given).some((name) => !Object.hasOwn(field.columns, name))
+    )
+      return refuse;
+    const row: Record<string, unknown> = {};
+    for (const [name, column] of columns) {
+      const cell = (given as Record<string, unknown>)[name];
+      const result = normalizeValue(column as FieldDef, cell, texts);
+      const message = !result.ok
+        ? result.message
+        : column.required === true && result.value === null
+          ? sentences.fieldRequired
+          : null;
+      if (message !== null)
+        return {
+          ok: false,
+          message: sentences.rowsCell(index + 1, labelText(column), message),
+        };
+      row[name] = (result as { value: StoredValue }).value;
+    }
+    rows.push(row);
+  }
+  return { ok: true, value: rows as RowsRow[] };
+};
+
 /**
  * A field's value as a row keeps it, checked and normalised by its kind: text trimmed (empty is
  * no value), a whole number in its bounds, a day, an instant, a time of day, a wall clock, an
- * option, a reference's UUIDv7, a list of distinct references, a Turkish phone number in E.164 (`+905321234567`, data contract §6, read by
+ * option, a reference's UUIDv7, a list of distinct references, a `rows` field's rows
+ * (`normalizeRows`), a Turkish phone number in E.164 (`+905321234567`, data contract §6, read by
  * `@handijitcom/tr`'s `normalizePhone`), an e-mail in lower case, an IBAN without spaces, a VKN or
- * TCKN as digits. No value is null (false for a boolean, the empty list for a `ref-list`); whether
+ * TCKN as digits. No value is null (false for a boolean, the empty list for a `ref-list` or `rows`); whether
  * the field may be empty is the caller's question.
  */
 const normalizeValue = (
@@ -126,10 +191,11 @@ const normalizeValue = (
       value:
         field.kind === "boolean"
           ? false
-          : field.kind === "ref-list"
+          : field.kind === "ref-list" || field.kind === "rows"
             ? []
             : null,
     };
+  if (field.kind === "rows") return normalizeRows(field, value, texts);
   if (field.kind === "ref-list") {
     const ids = Array.isArray(value) ? normalizeRefs(value) : null;
     return ids === null
@@ -289,7 +355,7 @@ const checkRecordInput = <F extends FieldMap>(
 };
 
 /**
- * A column's value as SQLite keeps it: text (a `ref-list` as JSON text, the empty list as
+ * A column's value as SQLite keeps it: text (a `ref-list` or `rows` as JSON text, the empty list as
  * null), a whole number (a boolean as 0 or 1), or null.
  */
 type ColumnValue = string | number | null;

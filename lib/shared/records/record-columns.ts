@@ -23,7 +23,7 @@ const SORT_KEYED: ReadonlySet<string> = new Set(["text", "code"]);
 
 /** Whether a field of this kind can order a list (a reference's id orders nothing). */
 const isSortableKind = (field: FieldDef): boolean =>
-  field.kind !== "ref" && field.kind !== "ref-list";
+  field.kind !== "ref" && field.kind !== "ref-list" && field.kind !== "rows";
 
 /** The fields a list may be ordered by: its sortable columns and its default order. */
 const sortFields = (definition: RecordDefinition): ReadonlySet<string> => {
@@ -55,7 +55,7 @@ const valueSpec = (field: FieldDef, table: string | null): ColumnSpec => {
                   ? { type: "wall-time" }
                   : field.kind === "ref"
                     ? { type: "id", references: table as string }
-                    : field.kind === "ref-list"
+                    : field.kind === "ref-list" || field.kind === "rows"
                       ? { type: "json" }
                       : { type: "text" };
   return {

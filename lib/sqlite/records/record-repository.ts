@@ -176,7 +176,7 @@ const createRecordRepository = <
 
   /**
    * A stored row as the record's row: common columns and fields, a boolean as a boolean, a
-   * `ref-list` as its ids.
+   * `ref-list` as its ids, a `rows` field as its rows.
    */
   const toRow = (raw: Readonly<Record<string, unknown>>): RowOf<F> => {
     const row: Record<string, unknown> = {
@@ -190,9 +190,9 @@ const createRecordRepository = <
       row[name] =
         field.kind === "boolean"
           ? raw[name] === 1
-          : field.kind === "ref-list"
+          : field.kind === "ref-list" || field.kind === "rows"
             ? typeof raw[name] === "string"
-              ? (JSON.parse(raw[name]) as string[])
+              ? (JSON.parse(raw[name]) as unknown[])
               : (raw[name] ?? [])
             : (raw[name] ?? null);
     return row as RowOf<F>;
@@ -330,7 +330,7 @@ const createRecordRepository = <
         ownValue(values, name) ??
         (field.kind === "boolean"
           ? false
-          : field.kind === "ref-list"
+          : field.kind === "ref-list" || field.kind === "rows"
             ? []
             : null);
     return row as RowOf<F>;

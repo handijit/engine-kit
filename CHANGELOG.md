@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-13
+
+### Added
+
+- **Field kind `rows`**: a small table inside a record (a prim rule's stage shares: a stage and
+  a percent per row). `columns` are its sub-fields by name, each a `text`, `number`, `integer`,
+  `boolean`, `date`, `time-of-day` or `choice` with its label, `required` and the checks of that
+  kind (`defineRecord` checks each column as a field); `maxRows` 1 to 1000, default 100. Its
+  value is a list of rows, each with every column (none: null, a boolean false; an unknown
+  column refused), kept as data's `json` column (the empty list as NULL); no value is the empty
+  list. A refused cell names its row and column (new texts `rowsCell`, `rowsTooMany`). The
+  export writes the text form `Kabul | 20; Onarım | 80` (rows by `;`, cells by `|` in the
+  columns' order, each as its column's cell; JSON when a text holds a separator); the import
+  reads that form or JSON. Never searched, filtered, sorted, a unique key or the import key.
+  `RowOf` types each row by its columns; new types `RowsColumnDef`, `RowsColumnKind`, `RowsRow`;
+  `StoredValue` now includes `readonly RowsRow[]`.
+
 ## [1.6.0] - 2026-12-13
 
 ### Added

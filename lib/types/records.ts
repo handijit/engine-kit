@@ -42,6 +42,12 @@ type CodeSequence = {
  *   `table`; its value is a list of distinct ids (no value: the empty list), kept as JSON
  *   text (data's `json` column) without a foreign key. A `ref` filter over it matches a record
  *   that has any of the filter's ids.
+ * - `rows`: a small table inside the record (a rule's stage shares: a stage and a percent per
+ *   row); `columns` are its sub-fields, each a `text`, `number`, `integer`, `boolean`, `date`,
+ *   `time-of-day` or `choice` with its label and the same checks as a field of that kind. Its
+ *   value is a list of rows (no value: the empty list), each with every column (an empty one
+ *   null, a boolean false), kept as JSON text (data's `json` column); at most `maxRows` rows
+ *   (default 100). Never searched, filtered, sorted, a unique key or the import key.
  * - `phone` (a Turkish number kept in E.164, `+905321234567`, in the field and in
  *   `<field>_e164`, data contract §6), `email` (lower case), `iban` (no spaces, upper case),
  *   `vkn` and `tckn` (digits only), each checked by `@handijitcom/tr`.
@@ -94,11 +100,45 @@ type FieldKind =
       /** Another package's table instead (`party_tag`). */
       readonly table?: string;
     }
+  | {
+      readonly kind: "rows";
+      /** The sub-fields of a row by name (`snake_case`), in the order a row shows them. */
+      readonly columns: Readonly<Record<string, RowsColumnDef>>;
+      /** The most rows the field keeps, 1 to 1000. Default 100. */
+      readonly maxRows?: number;
+    }
   | { readonly kind: "phone" }
   | { readonly kind: "email" }
   | { readonly kind: "iban" }
   | { readonly kind: "vkn" }
   | { readonly kind: "tckn" };
+
+/** The kinds a `rows` field's column may be. */
+type RowsColumnKind =
+  "text" | "number" | "integer" | "boolean" | "date" | "time-of-day" | "choice";
+
+/**
+ * One column of a `rows` field: a plain field kind (`RowsColumnKind`) with its own options and
+ * bounds, its label, and whether every row must fill it.
+ */
+type RowsColumnDef = Extract<FieldKind, { readonly kind: RowsColumnKind }> & {
+  readonly label: TextRef;
+  /** A row without a value here is refused. Default false. */
+  readonly required?: boolean;
+};
+
+/** A `rows` field's row as kept: each column's value (none: null; a boolean false). */
+type RowsRow<
+  C extends Readonly<Record<string, RowsColumnDef>> = Readonly<
+    Record<string, RowsColumnDef>
+  >,
+> = {
+  readonly [K in keyof C]: C[K] extends { readonly kind: "boolean" }
+    ? boolean
+    : C[K] extends { readonly required: true }
+      ? FieldValue<C[K]>
+      : FieldValue<C[K]> | null;
+};
 
 /** The kind names of `FieldKind`. */
 type FieldKindName = FieldKind["kind"];
@@ -133,14 +173,24 @@ type FieldDef = FieldKind & {
 /** A record's fields by column name (`snake_case`, data contract §3.1). */
 type FieldMap = Readonly<Record<string, FieldDef>>;
 
-/** The value of a field as a row holds it: text, a whole number, a boolean, or a list of ids. */
+/**
+ * The value of a field as a row holds it: text, a whole number, a boolean, a list of ids, or a
+ * `rows` field's rows.
+ */
 type FieldValue<D> = D extends { readonly kind: "boolean" }
   ? boolean
   : D extends { readonly kind: "number" | "integer" }
     ? number
     : D extends { readonly kind: "ref-list" }
       ? readonly string[]
-      : string;
+      : D extends {
+            readonly kind: "rows";
+            readonly columns: infer C extends Readonly<
+              Record<string, RowsColumnDef>
+            >;
+          }
+        ? readonly RowsRow<C>[]
+        : string;
 
 /** The common columns every row has (data contract §2.1). */
 type RecordRowBase = {
@@ -153,11 +203,11 @@ type RecordRowBase = {
 
 /**
  * A stored record: its common columns and its fields (a field without a value is null; a
- * boolean is false and a `ref-list` the empty list).
+ * boolean is false and a `ref-list` or `rows` field the empty list).
  */
 type RowOf<F extends FieldMap = FieldMap> = RecordRowBase & {
   readonly [K in keyof F]: F[K] extends {
-    readonly kind: "boolean" | "ref-list";
+    readonly kind: "boolean" | "ref-list" | "rows";
   }
     ? FieldValue<F[K]>
     : F[K] extends { readonly required: true }
@@ -528,6 +578,9 @@ export type {
   FieldKindName,
   FieldMap,
   FieldValue,
+  RowsColumnDef,
+  RowsColumnKind,
+  RowsRow,
   FilterDef,
   FilterKind,
   FilterValue,

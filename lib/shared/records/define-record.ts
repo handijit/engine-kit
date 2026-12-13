@@ -41,11 +41,22 @@ const KINDS: ReadonlySet<string> = new Set([
   "choice",
   "ref",
   "ref-list",
+  "rows",
   "phone",
   "email",
   "iban",
   "vkn",
   "tckn",
+]);
+/** The kinds a `rows` field's column may be. */
+const ROW_KINDS: ReadonlySet<string> = new Set([
+  "text",
+  "number",
+  "integer",
+  "boolean",
+  "date",
+  "time-of-day",
+  "choice",
 ]);
 const SCALES: ReadonlySet<string> = new Set(["kurus", ...Object.keys(SCALE)]);
 /** The kinds whose text goes into the search column. */
@@ -98,9 +109,13 @@ const listOf = <T>(
       ? value
       : fail(where, `${what} must be a list`);
 
-/** Checks one field's kind, its options and its flags. */
-const checkField = (where: string, name: string, field: FieldDef): void => {
-  const at = `the field "${name}"`;
+/** Checks one field's kind, its options and its flags (a `rows` field's columns as fields). */
+const checkField = (
+  where: string,
+  name: string,
+  field: FieldDef,
+  at = `the field "${name}"`
+): void => {
   if (!FIELD_NAME.test(name) || RESERVED.has(name))
     fail(
       where,
@@ -156,6 +171,29 @@ const checkField = (where: string, name: string, field: FieldDef): void => {
       fail(where, `${at} needs the display field of the record it refers to`);
     if (field.table !== undefined && !TABLE_NAME.test(field.table))
       fail(where, `${at} refers to the table ${JSON.stringify(field.table)}`);
+  }
+  if (field.kind === "rows") {
+    const { columns, maxRows } = field;
+    if (
+      typeof columns !== "object" ||
+      columns === null ||
+      Array.isArray(columns) ||
+      Object.keys(columns).length === 0
+    )
+      fail(where, `${at} needs its columns`);
+    for (const [column, def] of Object.entries(columns)) {
+      if (typeof def !== "object" || def === null || !ROW_KINDS.has(def.kind))
+        fail(
+          where,
+          `${at} has the column "${column}" that is not a text, number, integer, boolean, date, time-of-day or choice`
+        );
+      checkField(where, column, def as FieldDef, `${at}'s column "${column}"`);
+    }
+    if (
+      maxRows !== undefined &&
+      (!isWhole(maxRows) || maxRows < 1 || maxRows > 1000)
+    )
+      fail(where, `${at} keeps 1 to 1000 rows`);
   }
   if (field.search === true && !SEARCH_KINDS.has(field.kind))
     fail(where, `${at} is a ${field.kind} and cannot be searched`);
@@ -249,7 +287,7 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
     if (!Array.isArray(group) || group.length === 0)
       fail(where, "a unique group names at least one field");
     checkNames(where, fields, group, "a unique group", (field) =>
-      field.kind === "ref-list" ? "is a list" : null
+      field.kind === "ref-list" || field.kind === "rows" ? "is a list" : null
     );
   }
   if (definition.import !== undefined && definition.import !== false) {
@@ -258,7 +296,7 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
       checkNames(where, fields, [key], "the import key", (field) =>
         field.kind === "boolean"
           ? "is a boolean"
-          : field.kind === "ref-list"
+          : field.kind === "ref-list" || field.kind === "rows"
             ? "is a list"
             : null
       );

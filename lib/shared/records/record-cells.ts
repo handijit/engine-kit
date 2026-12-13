@@ -4,7 +4,7 @@ import { fromNumber, parseDecimalText, toNumber } from "@handijitcom/decimal";
 import { instantToZonedTime } from "@handijitcom/date";
 import { parseDateTr } from "@handijitcom/tr";
 
-import type { FieldDef, TextRef } from "../../types/records";
+import type { FieldDef, RowsRow, TextRef } from "../../types/records";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import { fieldDigits, normalizeValue } from "./record-values";
@@ -127,13 +127,73 @@ const readNumber = (
     : checked;
 };
 
+/** A `rows` field. */
+type RowsFieldDef = Extract<FieldDef, { kind: "rows" }>;
+
+/**
+ * A `rows` cell's rows: JSON as the field keeps it (`[{"stage":"kabul","share":2000}]`), or the
+ * text form, rows separated by `;` and a row's cells by `|` in the columns' order (`kabul | 20;
+ * onarim | 80`), each cell read as a cell of its column (a missing trailing cell is empty).
+ */
+const readRows = (
+  field: RowsFieldDef,
+  raw: string,
+  options: ReadCellOptions,
+  sentences: EngineKitTexts
+): CellResult => {
+  const { text = plainText, texts } = options;
+  const checked = (
+    rows: unknown,
+    warning: string | null = null
+  ): CellResult => {
+    const result = normalizeValue(field, rows, texts);
+    return result.ok ? { ...result, warning } : result;
+  };
+  if (raw.startsWith("[")) {
+    try {
+      return checked(JSON.parse(raw));
+    } catch {
+      return checked(raw);
+    }
+  }
+  const columns = Object.entries(field.columns);
+  const rows: Record<string, StoredValue>[] = [];
+  let warning: string | null = null;
+  const lines = raw
+    .split(";")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  for (const [index, line] of lines.entries()) {
+    const parts = line.split("|");
+    if (parts.length > columns.length) return checked(raw);
+    const row: Record<string, StoredValue> = {};
+    for (const [at, [name, column]] of columns.entries()) {
+      const result = readCell(column as FieldDef, parts[at] ?? null, options);
+      if (!result.ok)
+        return {
+          ok: false,
+          message: sentences.rowsCell(
+            index + 1,
+            text(column.label),
+            result.message
+          ),
+        };
+      row[name] = result.value;
+      warning ??= result.warning;
+    }
+    rows.push(row);
+  }
+  return checked(rows, warning);
+};
+
 /**
  * A spreadsheet cell as a field's value (data contract §4.3, §4.4): a number at the field's
  * scale from a real number or Turkish text (rounded past the scale, with a warning), a boolean
  * from Evet/Hayır and their kin, a day from `GG.AA.YYYY` or `YYYY-MM-DD`, an option by its value
  * or its label, a reference by the display text of the record it names, a `ref-list` by the
  * display texts of its records separated by commas or semicolons, a wall clock from
- * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD`; every other kind as text through `normalizeValue`.
+ * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD`, a `rows` field's rows as JSON or in the text form
+ * (`readRows`); every other kind as text through `normalizeValue`.
  * An empty cell is no value.
  */
 const readCell = (
@@ -160,6 +220,8 @@ const readCell = (
         : done(normalizeValue(field, String(cell), texts));
   }
   const raw = String(cell).trim();
+  if (field.kind === "rows")
+    return readRows(field, raw, { text, findRef, texts }, sentences);
   if (field.kind === "date")
     return done(normalizeValue(field, dottedDay(raw) ?? raw, texts));
   if (field.kind === "time-of-day")
@@ -212,11 +274,64 @@ const exportKind = (
           : "text";
 
 /**
+ * A `rows` cell's text in the text form: a number with a decimal comma, a day as `GG.AA.YYYY`,
+ * a boolean as Evet (false: empty, which reads back as false).
+ */
+const rowsCellText = (
+  column: FieldDef,
+  value: StoredValue | undefined,
+  options: WriteCellOptions
+): string => {
+  if (column.kind === "boolean" && value !== true) return "";
+  const cell = writeCell(column, value ?? null, options);
+  return cell === null
+    ? ""
+    : cell instanceof Date
+      ? `${String(cell.getUTCDate()).padStart(2, "0")}.${String(cell.getUTCMonth() + 1).padStart(2, "0")}.${String(cell.getUTCFullYear()).padStart(4, "0")}`
+      : String(cell).replace(".", ",");
+};
+
+/**
+ * A `rows` field's rows in the text form `readRows` reads (`Kabul | 20; Onarım | 80`); as JSON
+ * when a cell's text has a `;` or a `|`, a row is all empty or the text would start with `[`,
+ * so it reads back the same. No rows: no value.
+ */
+const writeRows = (
+  field: RowsFieldDef,
+  rows: readonly RowsRow[],
+  options: WriteCellOptions
+): string | null => {
+  if (rows.length === 0) return null;
+  const columns = Object.entries(field.columns);
+  const cells = rows.map((row) =>
+    columns.map(([name, column]) =>
+      rowsCellText(column as FieldDef, row[name], options)
+    )
+  );
+  // `a | | c`: an empty cell keeps its place; trailing empty cells are left out.
+  const lines = cells.map((row) =>
+    row
+      .reduce(
+        (line, cell, index) =>
+          index === 0 ? cell : `${line} |${cell === "" ? "" : ` ${cell}`}`,
+        ""
+      )
+      .replace(/[\s|]+$/, "")
+  );
+  const written = lines.join("; ");
+  return cells.some((row) => row.some((cell) => /[;|]/.test(cell))) ||
+    lines.includes("") ||
+    written.startsWith("[")
+    ? JSON.stringify(rows)
+    : written;
+};
+
+/**
  * A field's value as an exported cell (data contract §4.4): a scaled number as the real number
  * it means, a day as a date, an instant as the company's wall clock, a boolean as Evet or Hayır,
  * an option as its label, a reference as the display text of its record, a `ref-list` as its
- * records' display texts joined by commas (none: no value), a wall clock as it reads; text as
- * it is.
+ * records' display texts joined by commas (none: no value), a wall clock as it reads, a `rows`
+ * field's rows in the text form (`writeRows`); text as it is.
  */
 const writeCell = (
   field: FieldDef,
@@ -239,6 +354,13 @@ const writeCell = (
     return new Date(`${wall.date}T${wall.time}Z`);
   }
   if (field.kind === "wall-time") return new Date(`${value as string}Z`);
+  if (field.kind === "rows")
+    return writeRows(field, value as readonly RowsRow[], {
+      text,
+      refText,
+      timeZone,
+      texts,
+    });
   if (field.kind === "ref-list") {
     const names = (value as readonly string[])
       .map((id) => refText?.(id) ?? null)
