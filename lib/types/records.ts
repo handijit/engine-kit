@@ -33,10 +33,15 @@ type CodeSequence = {
  * - `number`: a scaled whole number (data contract §4.1: `kurus`, `qty4`, `price4`, `rate6`,
  *   `pct2`, `ppm`); `min` and `max` in the same scale.
  * - `integer`: a plain whole number (a count of days, a shelf number).
- * - `boolean`; `date` (`YYYY-MM-DD`); `instant` (ISO 8601 UTC); `time-of-day` (`HH:MM`).
+ * - `boolean`; `date` (`YYYY-MM-DD`); `instant` (ISO 8601 UTC); `time-of-day` (`HH:MM`);
+ *   `wall-time` (`YYYY-MM-DDTHH:MM`, the company's local clock, ORTAK §5: never turned to UTC).
  * - `choice`: one of fixed values, each with its label.
  * - `ref`: the id of another record of the same engine (`record`, a foreign key) or of another
  *   package's table (`table`); `display` is the field of that record a list shows.
+ * - `ref-list`: several references at once (a card's tags), the same `record`, `display` and
+ *   `table`; its value is a list of distinct ids (no value: the empty list), kept as JSON
+ *   text (data's `json` column) without a foreign key. A `ref` filter over it matches a record
+ *   that has any of the filter's ids.
  * - `phone` (a Turkish number kept in E.164, `+905321234567`, in the field and in
  *   `<field>_e164`, data contract §6), `email` (lower case), `iban` (no spaces, upper case),
  *   `vkn` and `tckn` (digits only), each checked by `@handijitcom/tr`.
@@ -63,6 +68,7 @@ type FieldKind =
   | { readonly kind: "date" }
   | { readonly kind: "instant" }
   | { readonly kind: "time-of-day" }
+  | { readonly kind: "wall-time" }
   | {
       readonly kind: "choice";
       readonly options: readonly {
@@ -77,6 +83,15 @@ type FieldKind =
       /** The field of that record a list and a picker show (`name`, `code`). */
       readonly display: string;
       /** Another package's table instead (`cari_account`); the record is then its entity. */
+      readonly table?: string;
+    }
+  | {
+      readonly kind: "ref-list";
+      /** Records of the same engine, by their definition's `id`. */
+      readonly record: string;
+      /** The field of those records a list and a picker show. */
+      readonly display: string;
+      /** Another package's table instead (`party_tag`). */
       readonly table?: string;
     }
   | { readonly kind: "phone" }
@@ -118,12 +133,14 @@ type FieldDef = FieldKind & {
 /** A record's fields by column name (`snake_case`, data contract §3.1). */
 type FieldMap = Readonly<Record<string, FieldDef>>;
 
-/** The value of a field as a row holds it: text, a whole number, or a boolean. */
+/** The value of a field as a row holds it: text, a whole number, a boolean, or a list of ids. */
 type FieldValue<D> = D extends { readonly kind: "boolean" }
   ? boolean
   : D extends { readonly kind: "number" | "integer" }
     ? number
-    : string;
+    : D extends { readonly kind: "ref-list" }
+      ? readonly string[]
+      : string;
 
 /** The common columns every row has (data contract §2.1). */
 type RecordRowBase = {
@@ -134,10 +151,15 @@ type RecordRowBase = {
   readonly deleted_at: string | null;
 };
 
-/** A stored record: its common columns and its fields (a field without a value is null). */
+/**
+ * A stored record: its common columns and its fields (a field without a value is null; a
+ * boolean is false and a `ref-list` the empty list).
+ */
 type RowOf<F extends FieldMap = FieldMap> = RecordRowBase & {
-  readonly [K in keyof F]: F[K] extends { readonly kind: "boolean" }
-    ? boolean
+  readonly [K in keyof F]: F[K] extends {
+    readonly kind: "boolean" | "ref-list";
+  }
+    ? FieldValue<F[K]>
     : F[K] extends { readonly required: true }
       ? FieldValue<F[K]>
       : FieldValue<F[K]> | null;
@@ -167,7 +189,8 @@ type SampleContext = {
 };
 
 /**
- * A filter of the list's filter bar. `choice` and `ref` take values of the field (any of them),
+ * A filter of the list's filter bar. `choice` and `ref` take values of the field (any of them;
+ * over a `ref-list`, a record that has any of them),
  * `boolean` yes or no, `range` a lower and an upper bound of a number field (both included, in
  * its scale), `date-range` a first and a last day of a date field (both included).
  */

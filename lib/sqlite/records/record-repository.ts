@@ -169,10 +169,15 @@ const createRecordRepository = <
     });
   };
   const notFound = (): never => {
-    throw new EngineError(sentences.recordNotFound, "NOT_FOUND");
+    throw new EngineError(sentences.recordNotFound, "NOT_FOUND", {
+      details: { reason: "recordNotFound" },
+    });
   };
 
-  /** A stored row as the record's row: common columns and fields, a boolean as a boolean. */
+  /**
+   * A stored row as the record's row: common columns and fields, a boolean as a boolean, a
+   * `ref-list` as its ids.
+   */
   const toRow = (raw: Readonly<Record<string, unknown>>): RowOf<F> => {
     const row: Record<string, unknown> = {
       id: raw.id,
@@ -183,7 +188,13 @@ const createRecordRepository = <
     };
     for (const [name, field] of Object.entries(fields))
       row[name] =
-        field.kind === "boolean" ? raw[name] === 1 : (raw[name] ?? null);
+        field.kind === "boolean"
+          ? raw[name] === 1
+          : field.kind === "ref-list"
+            ? typeof raw[name] === "string"
+              ? (JSON.parse(raw[name]) as string[])
+              : (raw[name] ?? [])
+            : (raw[name] ?? null);
     return row as RowOf<F>;
   };
 
@@ -263,17 +274,17 @@ const createRecordRepository = <
     const issues: FieldIssue[] = [];
     for (const [name, value] of Object.entries(values)) {
       const field = fields[name] as FieldDef;
-      if (field.kind !== "ref" || value === null) continue;
+      if ((field.kind !== "ref" && field.kind !== "ref-list") || value === null)
+        continue;
       const target = identifier(
         refTable(field, prefix) as string,
         "table name"
       );
-      const found = context.db
-        .prepare(
-          `SELECT 1 AS found FROM ${target} WHERE id = ? AND deleted_at IS NULL`
-        )
-        .get(value as string);
-      if (found === undefined)
+      const ids = Array.isArray(value) ? value : [value as string];
+      const found = context.db.prepare(
+        `SELECT 1 AS found FROM ${target} WHERE id = ? AND deleted_at IS NULL`
+      );
+      if (ids.some((id) => found.get(id) === undefined))
         issues.push({ field: name, message: sentences.refMissing });
     }
     return issues;
@@ -316,7 +327,12 @@ const createRecordRepository = <
     };
     for (const [name, field] of Object.entries(fields))
       row[name] =
-        ownValue(values, name) ?? (field.kind === "boolean" ? false : null);
+        ownValue(values, name) ??
+        (field.kind === "boolean"
+          ? false
+          : field.kind === "ref-list"
+            ? []
+            : null);
     return row as RowOf<F>;
   };
 
@@ -360,10 +376,22 @@ const createRecordRepository = <
       throw new EngineError(sentences.valueTaken, "CONFLICT", {
         fields: conflicts,
       });
+    // Only what the save names anew is checked: a list keeps an id that was removed since.
     const changedRefs = Object.fromEntries(
-      Object.entries(values).filter(
-        ([name, value]) => (previous as Record<string, unknown>)[name] !== value
-      )
+      Object.entries(values)
+        .map(([name, value]): [string, StoredValue] => {
+          const before = (previous as Record<string, unknown>)[name];
+          return [
+            name,
+            Array.isArray(value)
+              ? value.filter((id) => !(before as string[]).includes(id))
+              : value,
+          ];
+        })
+        .filter(
+          ([name, value]) =>
+            (previous as Record<string, unknown>)[name] !== value
+        )
     );
     const after = toRow({ ...previous, ...merged });
     const issues = [...refIssues(changedRefs), ...ruleIssues(after, previous)];
@@ -578,7 +606,7 @@ const createRecordRepository = <
     ids: readonly string[]
   ): Map<string, string | null> => {
     const found = new Map<string, string | null>();
-    if (field.kind !== "ref") return found;
+    if (field.kind !== "ref" && field.kind !== "ref-list") return found;
     const target = identifier(refTable(field, prefix) as string, "table name");
     const display = identifier(field.display, "column name");
     const unique = [...new Set(ids)];
@@ -604,7 +632,7 @@ const createRecordRepository = <
       names.map((name) => {
         const field = fields[name] as FieldDef;
         const ids = rows
-          .map((row) => (row as Record<string, unknown>)[name])
+          .flatMap((row) => (row as Record<string, unknown>)[name])
           .filter((id): id is string => typeof id === "string");
         return [name, refTexts(field, ids)];
       })

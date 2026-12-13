@@ -67,6 +67,22 @@ const dottedDay = (text: string): string | null => {
   return `${String(day.getUTCFullYear()).padStart(4, "0")}-${String(day.getUTCMonth() + 1).padStart(2, "0")}-${String(day.getUTCDate()).padStart(2, "0")}`;
 };
 
+/**
+ * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD` as the wall clock `YYYY-MM-DDTHH:MM` (a one-digit
+ * hour taken); anything else as it is, for `normalizeValue` to refuse.
+ */
+const wallClock = (text: string): string => {
+  const parts = /^(\S+)[\sT]+(\d{1,2}):(\d{2})$/.exec(text);
+  if (parts === null) return text;
+  const [, day, hour, minute] = parts as unknown as [
+    string,
+    string,
+    string,
+    string,
+  ];
+  return `${dottedDay(day) ?? day}T${hour.padStart(2, "0")}:${minute}`;
+};
+
 /** The text of a `TextRef` as written, a term key for a term (no resolution given). */
 const plainText = (ref: TextRef): string =>
   typeof ref === "string" ? ref : ref.term;
@@ -115,8 +131,10 @@ const readNumber = (
  * A spreadsheet cell as a field's value (data contract §4.3, §4.4): a number at the field's
  * scale from a real number or Turkish text (rounded past the scale, with a warning), a boolean
  * from Evet/Hayır and their kin, a day from `GG.AA.YYYY` or `YYYY-MM-DD`, an option by its value
- * or its label, a reference by the display text of the record it names; every other kind as
- * text through `normalizeValue`. An empty cell is no value.
+ * or its label, a reference by the display text of the record it names, a `ref-list` by the
+ * display texts of its records separated by commas or semicolons, a wall clock from
+ * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD`; every other kind as text through `normalizeValue`.
+ * An empty cell is no value.
  */
 const readCell = (
   field: FieldDef,
@@ -146,6 +164,8 @@ const readCell = (
     return done(normalizeValue(field, dottedDay(raw) ?? raw, texts));
   if (field.kind === "time-of-day")
     return done(normalizeValue(field, raw.replace(/^(\d):/, "0$1:"), texts));
+  if (field.kind === "wall-time")
+    return done(normalizeValue(field, wallClock(raw), texts));
   if (field.kind === "choice") {
     const folded = searchText(raw);
     const option = field.options.find(
@@ -162,6 +182,16 @@ const readCell = (
       ? { ok: false, message: sentences.refMissing }
       : done(normalizeValue(field, id, texts));
   }
+  if (field.kind === "ref-list") {
+    const ids = raw
+      .split(/[,;]/)
+      .map((name) => name.trim())
+      .filter((name) => name !== "")
+      .map((name) => findRef?.(name) ?? null);
+    return ids.includes(null)
+      ? { ok: false, message: sentences.refMissing }
+      : done(normalizeValue(field, ids, texts));
+  }
   return done(normalizeValue(field, raw, texts));
 };
 
@@ -177,14 +207,16 @@ const exportKind = (
       ? "integer"
       : field.kind === "date"
         ? "date"
-        : field.kind === "instant"
+        : field.kind === "instant" || field.kind === "wall-time"
           ? "datetime"
           : "text";
 
 /**
  * A field's value as an exported cell (data contract §4.4): a scaled number as the real number
  * it means, a day as a date, an instant as the company's wall clock, a boolean as Evet or Hayır,
- * an option as its label, a reference as the display text of its record; text as it is.
+ * an option as its label, a reference as the display text of its record, a `ref-list` as its
+ * records' display texts joined by commas (none: no value), a wall clock as it reads; text as
+ * it is.
  */
 const writeCell = (
   field: FieldDef,
@@ -205,6 +237,13 @@ const writeCell = (
   if (field.kind === "instant") {
     const wall = instantToZonedTime(new Date(value as string), { timeZone });
     return new Date(`${wall.date}T${wall.time}Z`);
+  }
+  if (field.kind === "wall-time") return new Date(`${value as string}Z`);
+  if (field.kind === "ref-list") {
+    const names = (value as readonly string[])
+      .map((id) => refText?.(id) ?? null)
+      .filter((name): name is string => name !== null);
+    return names.length === 0 ? null : names.join(", ");
   }
   if (field.kind === "choice") {
     const option = field.options.find((candidate) => candidate.value === value);

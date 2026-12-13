@@ -149,7 +149,9 @@ const serviceRecordOps = <F extends FieldMap>(
   const required = (id: string): RecordServiceRow => {
     const row = service.get(id);
     if (row === null)
-      throw new EngineError(sentences.recordNotFound, "NOT_FOUND");
+      throw new EngineError(sentences.recordNotFound, "NOT_FOUND", {
+        details: { reason: "recordNotFound" },
+      });
     return row;
   };
   const raise = (event: RecordServiceEvent, row: RecordServiceRow): void =>

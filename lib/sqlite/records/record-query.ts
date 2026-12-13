@@ -22,7 +22,8 @@ const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
  * word of the `search` column (a record without searched fields ignores the search), or, when a
  * phone is searched and the whole search is a Turkish number, its E.164 form must (a phone is
  * kept in E.164, so "0532 123 45 67" finds "+905321234567"); `choice`
- * and `ref` filters match any of their values, `boolean` the value, `range` and `date-range`
+ * and `ref` filters match any of their values (over a `ref-list`, a record that has any of
+ * them), `boolean` the value, `range` and `date-range`
  * their bounds (both included). An empty filter value filters nothing.
  */
 const filterSql = (
@@ -69,7 +70,12 @@ const filterSql = (
       params.push(value === true ? 1 : 0);
     } else if (Array.isArray(value)) {
       if (value.length === 0) continue;
-      conditions.push(`${column} IN (${value.map(() => "?").join(", ")})`);
+      const any = `IN (${value.map(() => "?").join(", ")})`;
+      conditions.push(
+        definition.fields[column]?.kind === "ref-list"
+          ? `EXISTS (SELECT 1 FROM json_each(${column}) WHERE value ${any})`
+          : `${column} ${any}`
+      );
       params.push(...(value as string[]));
     } else {
       const { from, to } = value as {

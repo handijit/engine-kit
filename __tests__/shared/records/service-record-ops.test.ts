@@ -193,6 +193,7 @@ describe("serviceRecordOps", () => {
       ok: false,
       code: "NOT_FOUND",
       message: ENGINE_KIT_TEXTS.recordNotFound,
+      details: { reason: "recordNotFound" },
     });
     expect(call("get", "x")).toMatchObject({ ok: false, code: "INVALID" });
     expect(call("save", { id: missing, version: 1, name: "A" })).toMatchObject({

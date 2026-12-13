@@ -141,7 +141,10 @@ const createRecordImport = ({
   const finderOf = (name: string): ((text: string) => string | null) => {
     const known = finders.get(name);
     if (known !== undefined) return known;
-    const field = fields[name] as Extract<FieldDef, { kind: "ref" }>;
+    const field = fields[name] as Extract<
+      FieldDef,
+      { kind: "ref" | "ref-list" }
+    >;
     const target = identifier(refTable(field, prefix) as string, "table name");
     const display = identifier(field.display, "column name");
     const byText = new Map<string, string | null>();
@@ -202,7 +205,9 @@ const createRecordImport = ({
         const field = fields[name] as FieldDef;
         const result = readCell(field, cells[column] ?? null, {
           text: show,
-          ...(field.kind === "ref" ? { findRef: finderOf(name) } : {}),
+          ...(field.kind === "ref" || field.kind === "ref-list"
+            ? { findRef: finderOf(name) }
+            : {}),
           texts: sentences,
         });
         if (!result.ok) issues.push({ field: name, message: result.message });

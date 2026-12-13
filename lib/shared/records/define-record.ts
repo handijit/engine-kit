@@ -37,8 +37,10 @@ const KINDS: ReadonlySet<string> = new Set([
   "date",
   "instant",
   "time-of-day",
+  "wall-time",
   "choice",
   "ref",
+  "ref-list",
   "phone",
   "email",
   "iban",
@@ -60,7 +62,7 @@ const SEARCH_KINDS: ReadonlySet<string> = new Set([
 /** The field kinds each filter kind reads. */
 const FILTER_FIELDS: Readonly<Record<FilterKind, ReadonlySet<string>>> = {
   choice: new Set(["choice"]),
-  ref: new Set(["ref"]),
+  ref: new Set(["ref", "ref-list"]),
   boolean: new Set(["boolean"]),
   range: new Set(["number", "integer"]),
   "date-range": new Set(["date"]),
@@ -147,7 +149,7 @@ const checkField = (where: string, name: string, field: FieldDef): void => {
       values.add(option.value);
     }
   }
-  if (field.kind === "ref") {
+  if (field.kind === "ref" || field.kind === "ref-list") {
     if (!matches(RECORD_ID, field.record))
       fail(where, `${at} refers to no record`);
     if (!matches(FIELD_NAME, field.display))
@@ -236,13 +238,19 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
   for (const group of listOf(where, definition.unique, "unique")) {
     if (!Array.isArray(group) || group.length === 0)
       fail(where, "a unique group names at least one field");
-    checkNames(where, fields, group, "a unique group");
+    checkNames(where, fields, group, "a unique group", (field) =>
+      field.kind === "ref-list" ? "is a list" : null
+    );
   }
   if (definition.import !== undefined && definition.import !== false) {
     const { key, headers = {} } = definition.import;
     if (key !== undefined)
       checkNames(where, fields, [key], "the import key", (field) =>
-        field.kind === "boolean" ? "is a boolean" : null
+        field.kind === "boolean"
+          ? "is a boolean"
+          : field.kind === "ref-list"
+            ? "is a list"
+            : null
       );
     checkNames(where, fields, Object.keys(headers), "the import headers");
     for (const [name, texts] of Object.entries(headers)) {

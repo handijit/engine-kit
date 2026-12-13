@@ -15,8 +15,8 @@ import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import type { RecordColumn } from "./record-columns";
 
-/** A field's value as a row keeps it. */
-type StoredValue = string | number | boolean | null;
+/** A field's value as a row keeps it (a `ref-list`'s as its ids). */
+type StoredValue = string | number | boolean | readonly string[] | null;
 
 /** A value read for a field: what to keep, or the sentence that refuses it. */
 type ValueResult =
@@ -45,6 +45,10 @@ type CheckInputOptions = {
 };
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+/** A wall clock: a day and a time of day (`2026-12-13T09:30`). */
+const WALL_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/;
+/** The most ids a `ref-list` keeps. */
+const MAX_REFS = 1000;
 const WHITESPACE = /\s+/g;
 /** The words a refusal says a field takes. */
 const KIND_WORDS: Readonly<Record<string, string>> = {
@@ -56,8 +60,10 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
   date: "bir tarih",
   instant: "bir tarih ve saat",
   "time-of-day": "SS:DD biçiminde bir saat",
+  "wall-time": "bir tarih ve saat",
   choice: "listedeki seçeneklerden birini",
   ref: "listeden bir kayıt",
+  "ref-list": "listeden kayıtlar",
   phone: "geçerli bir telefon numarası",
   email: "geçerli bir e-posta adresi",
   iban: "geçerli bir IBAN",
@@ -77,12 +83,31 @@ const fieldDigits = (field: FieldDef): number =>
 const shownNumber = (field: FieldDef, value: number): string =>
   toDecimalText(value, fieldDigits(field)).replace(".", ",");
 
+/** Whether `text` is a wall clock: a calendar day and a time of day (`@handijitcom/date`). */
+const isWallTime = (text: string): boolean => {
+  const parts = WALL_TIME.exec(text);
+  return (
+    parts !== null &&
+    isCalendarDate(parts[1] as string) &&
+    isTimeOfDay(parts[2] as string)
+  );
+};
+
+/** A `ref-list`'s value: distinct ids in the order given, at most 1000. */
+const normalizeRefs = (value: readonly unknown[]): readonly string[] | null => {
+  const ids = [...new Set(value)];
+  return ids.length <= MAX_REFS &&
+    ids.every((id) => typeof id === "string" && isId(id))
+    ? (ids as string[])
+    : null;
+};
+
 /**
  * A field's value as a row keeps it, checked and normalised by its kind: text trimmed (empty is
- * no value), a whole number in its bounds, a day, an instant, a time of day, an option, a
- * reference's UUIDv7, a Turkish phone number in E.164 (`+905321234567`, data contract §6, read by
+ * no value), a whole number in its bounds, a day, an instant, a time of day, a wall clock, an
+ * option, a reference's UUIDv7, a list of distinct references, a Turkish phone number in E.164 (`+905321234567`, data contract §6, read by
  * `@handijitcom/tr`'s `normalizePhone`), an e-mail in lower case, an IBAN without spaces, a VKN or
- * TCKN as digits. No value is null (false for a boolean); whether
+ * TCKN as digits. No value is null (false for a boolean, the empty list for a `ref-list`); whether
  * the field may be empty is the caller's question.
  */
 const normalizeValue = (
@@ -96,7 +121,21 @@ const normalizeValue = (
     message: sentences.fieldKind(KIND_WORDS[field.kind] as string),
   });
   if (value === undefined || value === null)
-    return { ok: true, value: field.kind === "boolean" ? false : null };
+    return {
+      ok: true,
+      value:
+        field.kind === "boolean"
+          ? false
+          : field.kind === "ref-list"
+            ? []
+            : null,
+    };
+  if (field.kind === "ref-list") {
+    const ids = Array.isArray(value) ? normalizeRefs(value) : null;
+    return ids === null
+      ? { ok: false, message: sentences.refMissing }
+      : { ok: true, value: ids };
+  }
   if (field.kind === "boolean")
     return typeof value === "boolean" ? { ok: true, value } : refuse();
   if (field.kind === "number" || field.kind === "integer") {
@@ -130,6 +169,8 @@ const normalizeValue = (
       return isInstant(text) ? { ok: true, value: text } : refuse();
     case "time-of-day":
       return isTimeOfDay(text) ? { ok: true, value: text } : refuse();
+    case "wall-time":
+      return isWallTime(text) ? { ok: true, value: text } : refuse();
     case "choice":
       return field.options.some((option) => option.value === text)
         ? { ok: true, value: text }
@@ -237,7 +278,8 @@ const checkRecordInput = <F extends FieldMap>(
     if (field.required !== true || issues.some((i) => i.field === name))
       continue;
     const missing = Object.hasOwn(values, name)
-      ? values[name] === null
+      ? values[name] === null ||
+        (Array.isArray(values[name]) && (values[name] as []).length === 0)
       : isNew && !partial;
     const numbered = field.kind === "code" && field.sequence !== undefined;
     if (missing && !(numbered && isNew))
@@ -246,7 +288,10 @@ const checkRecordInput = <F extends FieldMap>(
   return { id, version, values, issues };
 };
 
-/** A column's value as SQLite keeps it: text, a whole number (a boolean as 0 or 1), or null. */
+/**
+ * A column's value as SQLite keeps it: text (a `ref-list` as JSON text, the empty list as
+ * null), a whole number (a boolean as 0 or 1), or null.
+ */
 type ColumnValue = string | number | null;
 
 /**
@@ -267,7 +312,11 @@ const columnValues = (
       column.role === "value"
         ? typeof value === "boolean"
           ? Number(value)
-          : value
+          : Array.isArray(value)
+            ? value.length === 0
+              ? null
+              : JSON.stringify(value)
+            : (value as string | number | null)
         : text === null
           ? null
           : column.role === "key"

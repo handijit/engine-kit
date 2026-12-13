@@ -22,7 +22,8 @@ type RecordColumn = {
 const SORT_KEYED: ReadonlySet<string> = new Set(["text", "code"]);
 
 /** Whether a field of this kind can order a list (a reference's id orders nothing). */
-const isSortableKind = (field: FieldDef): boolean => field.kind !== "ref";
+const isSortableKind = (field: FieldDef): boolean =>
+  field.kind !== "ref" && field.kind !== "ref-list";
 
 /** The fields a list may be ordered by: its sortable columns and its default order. */
 const sortFields = (definition: RecordDefinition): ReadonlySet<string> => {
@@ -50,9 +51,13 @@ const valueSpec = (field: FieldDef, table: string | null): ColumnSpec => {
               ? { type: "instant" }
               : field.kind === "time-of-day"
                 ? { type: "time-of-day" }
-                : field.kind === "ref"
-                  ? { type: "id", references: table as string }
-                  : { type: "text" };
+                : field.kind === "wall-time"
+                  ? { type: "wall-time" }
+                  : field.kind === "ref"
+                    ? { type: "id", references: table as string }
+                    : field.kind === "ref-list"
+                      ? { type: "json" }
+                      : { type: "text" };
   return {
     ...base,
     ...(field.required === true || field.kind === "boolean"
@@ -66,7 +71,9 @@ const valueSpec = (field: FieldDef, table: string | null): ColumnSpec => {
 
 /** The table a reference field points at: another record's of the engine, or its own `table`. */
 const refTable = (field: FieldDef, prefix: string): string | null =>
-  field.kind === "ref" ? (field.table ?? `${prefix}${field.record}`) : null;
+  field.kind === "ref" || field.kind === "ref-list"
+    ? (field.table ?? `${prefix}${field.record}`)
+    : null;
 
 /** The table of a record: the engine's prefix and the record's id (`stocksales_product`). */
 const recordTableName = (

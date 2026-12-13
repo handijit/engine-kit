@@ -38,6 +38,8 @@ const NOTE = defineRecord({
     title: { kind: "text", label: "Başlık", required: true },
     count: { kind: "integer", label: "Sayı" },
     done: { kind: "boolean", label: "Bitti" },
+    tags: { kind: "ref-list", label: "Etiket", record: "tag", display: "name" },
+    due: { kind: "wall-time", label: "Saat" },
   },
   title: "title",
   list: {
@@ -52,6 +54,11 @@ describe("type surface", () => {
     expectTypeOf<Row["title"]>().toEqualTypeOf<string>();
     expectTypeOf<Row["count"]>().toEqualTypeOf<number | null>();
     expectTypeOf<Row["done"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<Row["tags"]>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<Row["due"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<RowInput<typeof NOTE.fields>["tags"]>().toEqualTypeOf<
+      readonly string[] | null | undefined
+    >();
     expectTypeOf<RowInput<typeof NOTE.fields>["count"]>().toEqualTypeOf<
       number | null | undefined
     >();

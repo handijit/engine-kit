@@ -6,6 +6,28 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-13
+
+### Added
+
+- **Field kind `ref-list`**: several references at once (a card's tags), with `record`,
+  `display` and `table` as a `ref`. Its value is a list of distinct ids (at most 1000; no value
+  is the empty list, never null), kept as data's `json` column (the empty list as NULL) without
+  a foreign key. A save checks only the ids it adds, so a list keeps an id removed since. A
+  `ref` filter over it matches a record that has any of its ids (`json_each`). Import reads the
+  records' display texts separated by commas or semicolons; export joins them with commas. It
+  is never a unique key, the import key or a list order. `RowOf` types it `readonly string[]`;
+  `StoredValue` now includes `readonly string[]`.
+- **Field kind `wall-time`**: a planned moment on the company's clock (`YYYY-MM-DDTHH:MM`,
+  ORTAK §5, never turned to UTC), data's `wall-time` column, the day and the time checked with
+  `@handijitcom/data` and `@handijitcom/date`. Import reads `GG.AA.YYYY SS:DD` and
+  `YYYY-MM-DD SS:DD`; export writes a date and time.
+
+### Changed
+
+- A missing record's `NOT_FOUND` (`serviceRecordOps` and `createRecordRepository`) carries
+  `details.reason: "recordNotFound"`, as the engines' refusals name their rule (ORTAK §10).
+
 ## [1.3.0] - 2026-12-13
 
 ### Added
