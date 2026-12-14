@@ -176,6 +176,13 @@ describe("defineRecord", () => {
       /above its max/,
     ],
     [
+      "a grouping not a boolean",
+      define(
+        (r) => (r.fields.n = { kind: "integer", label: "N", grouping: "no" })
+      ),
+      /grouping/,
+    ],
+    [
       "no options",
       define((r) => (field(r, "kind").options = [])),
       /needs options/,
@@ -323,6 +330,20 @@ describe("defineRecord", () => {
         (r) => ((r.list as Loose).columns = [{ field: "code", width: 1.5 }])
       ),
       /width/,
+    ],
+    [
+      "a priority of zero",
+      define(
+        (r) => ((r.list as Loose).columns = [{ field: "code", priority: 0 }])
+      ),
+      /priority/,
+    ],
+    [
+      "a priority not whole",
+      define(
+        (r) => ((r.list as Loose).columns = [{ field: "code", priority: 1.5 }])
+      ),
+      /priority/,
     ],
     [
       "no default sort",

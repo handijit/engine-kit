@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-15
+
+### Added
+
+- `integer` fields' `grouping` (default true): false for a number that is no quantity, written as
+  it is (a model year "2019", never "2.019"; audit N06). The export writes it as a text cell,
+  which the import reads back.
+- List columns' `priority`: a whole number from 1; when the columns do not fit the list, the
+  column with the highest priority gives way first (app-kit hides it); a column without one never
+  gives way (audit AK4: a work order's state must not scroll out of a list beside its panel).
+
 ## [1.7.2] - 2026-12-14
 
 ### Fixed

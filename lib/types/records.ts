@@ -69,7 +69,17 @@ type FieldKind =
       readonly min?: number;
       readonly max?: number;
     }
-  | { readonly kind: "integer"; readonly min?: number; readonly max?: number }
+  | {
+      readonly kind: "integer";
+      readonly min?: number;
+      readonly max?: number;
+      /**
+       * Whether the screen groups it by three ("1.250"); default true. False for a number that is
+       * no quantity, written as it is: a model year reads "2019", never "2.019" (the export
+       * writes it as text, which the import reads back).
+       */
+      readonly grouping?: boolean;
+    }
   | { readonly kind: "boolean" }
   | { readonly kind: "date" }
   | { readonly kind: "instant" }
@@ -271,6 +281,12 @@ type ListColumn<K extends string = string> = {
   readonly align?: "start" | "end";
   /** Whether a click on its header sorts by it (text by its Turkish sort key). Default true. */
   readonly sortable?: boolean;
+  /**
+   * How readily it gives way when the columns do not fit the list (a list beside a record's
+   * panel): a whole number from 1, the highest given way first, hidden until they fit; a column
+   * without one never gives way. The record's panel still shows the hidden values.
+   */
+  readonly priority?: number;
 };
 
 /** An order of the list. */

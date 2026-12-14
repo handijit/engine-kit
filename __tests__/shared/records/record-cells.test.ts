@@ -16,6 +16,7 @@ const PRICE: FieldDef = {
 };
 const AMOUNT: FieldDef = { kind: "number", label: "Tutar", scale: "kurus" };
 const SHELF: FieldDef = { kind: "integer", label: "Raf" };
+const YEAR: FieldDef = { kind: "integer", label: "Yıl", grouping: false };
 const ACTIVE: FieldDef = { kind: "boolean", label: "Etkin" };
 const KIND: FieldDef = {
   kind: "choice",
@@ -188,5 +189,13 @@ describe("writeCell", () => {
     expect(exportKind({ kind: "date", label: "D" })).toBe("date");
     expect(exportKind({ kind: "instant", label: "I" })).toBe("datetime");
     expect(exportKind(KIND)).toBe("text");
+    expect(exportKind(YEAR)).toBe("text");
+  });
+
+  test("should write an ungrouped integer as text that reads back (a year)", () => {
+    const cell = writeCell(YEAR, 2019);
+    expect(cell).toBe("2019");
+    expect(read(YEAR, cell as string)).toMatchObject({ value: 2019 });
+    expect(writeCell(SHELF, 2019)).toBe(2019);
   });
 });

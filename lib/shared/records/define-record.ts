@@ -152,6 +152,12 @@ const checkField = (
     if (min !== undefined && max !== undefined && min > max)
       fail(where, `${at} has a min above its max`);
   }
+  if (
+    field.kind === "integer" &&
+    field.grouping !== undefined &&
+    typeof field.grouping !== "boolean"
+  )
+    fail(where, `${at} has a grouping that is not true or false`);
   if (field.kind === "choice") {
     const options = listOf(where, field.options, `${at}'s options`);
     if (options.length === 0) fail(where, `${at} needs options`);
@@ -248,6 +254,14 @@ const checkList = (where: string, definition: RecordDefinition): void => {
       (!isWhole(column.width) || column.width < 1)
     )
       fail(where, `the column "${column.field}" has a width that is not whole`);
+    if (
+      column.priority !== undefined &&
+      (!isWhole(column.priority) || column.priority < 1)
+    )
+      fail(
+        where,
+        `the column "${column.field}" has a priority that is not a whole number from 1`
+      );
   }
   const sort = list.defaultSort;
   const sortField =
