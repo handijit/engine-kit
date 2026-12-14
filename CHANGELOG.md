@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-14
+
+### Fixed
+
+- The export writes a `phone` field as people write it (`0532 123 45 67`, `@handijitcom/tr`'s
+  `formatPhone`) instead of the kept E.164 form; the import reads it back to the same value.
+
 ## [1.7.1] - 2026-12-13
 
 ### Fixed

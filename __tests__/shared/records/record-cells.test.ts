@@ -170,6 +170,17 @@ describe("writeCell", () => {
     expect(writeCell({ kind: "text", label: "T" }, "Şişe")).toBe("Şişe");
   });
 
+  test("should write a phone as people write it, and read it back as it is kept", () => {
+    const PHONE = { kind: "phone", label: "Telefon" } as const;
+    const cell = writeCell(PHONE, "+905329876543");
+    expect(cell).toBe("0532 987 65 43");
+    expect(read(PHONE, cell as string)).toMatchObject({
+      value: "+905329876543",
+    });
+    // A value the formatter does not know stays as it is.
+    expect(writeCell(PHONE, "12")).toBe("12");
+  });
+
   test("should name each kind's number format", () => {
     expect(exportKind(PRICE)).toBe("number");
     expect(exportKind(AMOUNT)).toBe("money");

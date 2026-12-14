@@ -2,7 +2,7 @@ import { searchText } from "@handijitcom/data";
 import type { WireCell } from "@handijitcom/data";
 import { fromNumber, parseDecimalText, toNumber } from "@handijitcom/decimal";
 import { instantToZonedTime } from "@handijitcom/date";
-import { parseDateTr } from "@handijitcom/tr";
+import { formatPhone, parseDateTr } from "@handijitcom/tr";
 
 import type { FieldDef, RowsRow, TextRef } from "../../types/records";
 import { textsWith } from "../texts/engine-kit.texts";
@@ -331,7 +331,8 @@ const writeRows = (
  * it means, a day as a date, an instant as the company's wall clock, a boolean as Evet or Hayır,
  * an option as its label, a reference as the display text of its record, a `ref-list` as its
  * records' display texts joined by commas (none: no value), a wall clock as it reads, a `rows`
- * field's rows in the text form (`writeRows`); text as it is.
+ * field's rows in the text form (`writeRows`), a phone as people write it (`0532 123 45 67`, which
+ * the import reads back); text as it is.
  */
 const writeCell = (
   field: FieldDef,
@@ -372,6 +373,8 @@ const writeCell = (
     return option === undefined ? (value as string) : text(option.label);
   }
   if (field.kind === "ref") return refText?.(value as string) ?? null;
+  if (field.kind === "phone")
+    return formatPhone(value as string) ?? (value as string);
   return value as string | number;
 };
 
