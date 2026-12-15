@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-15
+
+The company in every engine's data process (template pilot). Additive.
+
+### Added
+
+- `createEngineDataHost` answers `COMPANY_CHANNELS` (pure entry): `core.company.get`,
+  `core.company.ensure({ id, name })` (a file with no company is set up as the registry's, the
+  name "Firmam" when none is given; answers the company either way) and `core.company.save`
+  (Ayarlar > Firma's details trimmed, an empty one cleared, the name required, lengths and the
+  e-mail address checked, unknown fields refused, every refused field named as `INVALID`; under
+  the optimistic lock; the file set up first when it has no company). Types `CompanyDetails`,
+  `CompanyEnsureInput`. A program or an engine no longer writes its own company operations.
+
 ## [1.8.0] - 2026-12-15
 
 ### Added

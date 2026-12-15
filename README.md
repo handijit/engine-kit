@@ -835,6 +835,13 @@ const host = createEngineDataHost({
 The file's schema version counts the chain's steps, so a step added to any module is a schema
 change the host backs the file up before.
 
+Every host answers the company's channels too (`COMPANY_CHANNELS`, 1.9), so no engine and no
+program writes them: `core.company.get` (the row, or null), `core.company.ensure({ id, name })`
+(app-kit's `startProgram` sets a new file up as the registry's company before the first window)
+and `core.company.save` (Ayarlar > Firma: `name`, `legal_name`, `tax_office`, `tax_number`,
+`address`, `phone`, `email`, `version`; each checked, a refused field named, under the
+optimistic lock). A page lists `get` and `save` among its channels and `save` among the writes.
+
 ## Semantics
 
 | Case                                                      | What happens                                                                                  |

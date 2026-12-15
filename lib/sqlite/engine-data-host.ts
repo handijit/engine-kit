@@ -9,6 +9,7 @@ import { createUndoStack } from "@handijitcom/data/sqlite";
 import type { UndoStack } from "@handijitcom/data/sqlite";
 import {
   createOpCaller,
+  ENGINE_KIT_TEXTS,
   recordChannels,
   recordTable,
   recordTableName,
@@ -21,6 +22,7 @@ import type {
   TextRef,
 } from "@handijitcom/engine-kit";
 
+import { companyOps } from "./company-ops";
 import { createEngineContext } from "./engine-context";
 import type { EngineContext } from "./engine-context";
 import { ENGINE_KIT_SCHEMA_STEPS } from "./engine-kit-schema";
@@ -168,7 +170,8 @@ const tableExists = (db: Database, table: string): boolean =>
  * data host, which owns the file (its checks, backups, restore, damage), over the engine's
  * migration chain, an engine context, one undo stack and one import batch store per open file,
  * a repository for each record and the operation table: every record's channels (each input
- * read by its channel's schema first), the engine's hand-written operations and the sector's.
+ * read by its channel's schema first), the company's (`COMPANY_CHANNELS`), the engine's
+ * hand-written operations and the sector's.
  * With `attachments`, a backup's snapshot names the files the data refers to.
  *
  * The file's schema version counts the steps of the chain, so a step added to a module is a
@@ -264,6 +267,13 @@ const createEngineDataHost = ({
         serviceImports: createImportBatchStore<RecordServiceImportStep>(db),
       };
       const ops: Record<string, (input?: unknown) => unknown> = {};
+      // Every engine's company (COMPANY_CHANNELS, 1.9): the file set up as the registry's
+      // company before the first window, and Ayarlar > Firma.
+      addOperations(
+        ops,
+        companyOps(context.data, { ...ENGINE_KIT_TEXTS, ...texts }),
+        "the company"
+      );
       for (const repository of repositories.all) {
         const channels = recordChannels(repository.definition, texts);
         const call = createOpCaller(

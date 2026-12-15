@@ -25,6 +25,7 @@ const PURE_EXPORTS = [
   "defineTrialCounters",
   "describeTrialUsage",
   "done",
+  "COMPANY_CHANNELS",
   "ENGINE_KIT_TEXTS",
   "EngineError",
   "exportKind",

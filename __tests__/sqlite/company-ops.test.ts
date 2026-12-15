@@ -1,0 +1,166 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { newId } from "@handijitcom/data";
+import type { DataReply, DataRequest } from "@handijitcom/data";
+import { afterEach, describe, expect, test } from "vitest";
+
+import { COMPANY_CHANNELS } from "../../lib/index";
+import { createEngineDataHost, defineRecordsModule } from "../../lib/sqlite";
+import { CATEGORY, PRODUCT } from "../support/records";
+
+const ENGINE = { name: "demo", prefix: "demo_" } as const;
+const REGISTRY_ID = newId();
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0))
+    rmSync(folder, { recursive: true, force: true });
+});
+
+/** A host on a fresh folder and a caller answering the reply as it is. */
+const open = (texts?: { fieldRequired: string }) => {
+  const data = mkdtempSync(join(tmpdir(), "engine-company-"));
+  folders.push(data);
+  const host = createEngineDataHost({
+    engine: ENGINE,
+    modules: [
+      defineRecordsModule({
+        name: ENGINE.name,
+        prefix: ENGINE.prefix,
+        records: [CATEGORY, PRODUCT],
+      }),
+    ],
+    records: [CATEGORY, PRODUCT],
+    ...(texts === undefined ? {} : { texts }),
+  });
+  let id = 0;
+  const ask = (request: DataRequest): DataReply => {
+    id += 1;
+    return host.answer(id, request);
+  };
+  ask({
+    type: "init",
+    dataDirectory: join(data, "veri"),
+    backupDirectory: join(data, "yedek"),
+  });
+  const reply = (channel: string, input?: unknown) =>
+    ask({ type: "op", channel, input, actorId: null });
+  const op = (channel: string, input?: unknown): unknown => {
+    const answer = reply(channel, input);
+    if (!answer.ok) throw new Error(answer.error.message);
+    return answer.result;
+  };
+  return { host, op, reply };
+};
+
+describe("the company's operations", () => {
+  test("should set a new file up as the registry's company once", () => {
+    const { host, op } = open();
+    expect(host.channels()).toEqual(
+      expect.arrayContaining(Object.values(COMPANY_CHANNELS))
+    );
+    expect(op(COMPANY_CHANNELS.get)).toBeNull();
+    const made = op(COMPANY_CHANNELS.ensure, {
+      id: REGISTRY_ID,
+      name: "  Demir Gıda ",
+    });
+    expect(made).toMatchObject({
+      id: REGISTRY_ID,
+      name: "Demir Gıda",
+      time_zone: "Europe/Istanbul",
+      base_currency: "TRY",
+      version: 1,
+    });
+    expect(op(COMPANY_CHANNELS.ensure, { id: newId(), name: "Başka" })).toEqual(
+      made
+    );
+    expect(op(COMPANY_CHANNELS.get)).toEqual(made);
+    host.close();
+  });
+
+  test("should name a company set up without a name or an id Firmam", () => {
+    const { host, op } = open();
+    expect(op(COMPANY_CHANNELS.ensure, { name: " " })).toMatchObject({
+      name: "Firmam",
+    });
+    host.close();
+    const second = open();
+    expect(second.op(COMPANY_CHANNELS.ensure)).toMatchObject({
+      name: "Firmam",
+    });
+    second.host.close();
+  });
+
+  test("should save the details checked, under the lock", () => {
+    const { host, op, reply } = open();
+    op(COMPANY_CHANNELS.ensure, { id: REGISTRY_ID, name: "Demir Gıda" });
+    const saved = op(COMPANY_CHANNELS.save, {
+      version: 1,
+      phone: " 0532 123 45 67 ",
+      address: "",
+      tax_number: null,
+      email: "bilgi@demir.com",
+    });
+    expect(saved).toMatchObject({
+      version: 2,
+      phone: "0532 123 45 67",
+      address: null,
+      email: "bilgi@demir.com",
+    });
+    expect(op(COMPANY_CHANNELS.save, { tax_office: "Kadıköy" })).toMatchObject({
+      version: 3,
+      tax_office: "Kadıköy",
+    });
+    const stale = reply(COMPANY_CHANNELS.save, { version: 1, name: "X" });
+    expect(stale).toMatchObject({
+      ok: false,
+      error: { code: "VERSION_CONFLICT" },
+    });
+    const refused = reply(COMPANY_CHANNELS.save, {
+      version: 0,
+      name: " ",
+      phone: 5,
+      email: "posta",
+      legal_name: "a".repeat(201),
+      color: "mavi",
+    });
+    expect(refused).toMatchObject({
+      ok: false,
+      error: {
+        code: "INVALID",
+        fields: [
+          { field: "version", message: "Bu alana sayı girin." },
+          { field: "name", message: "Bu alanı doldurun." },
+          { field: "phone", message: "Bu alana metin girin." },
+          { field: "email", message: "Bu alana e-posta adresi girin." },
+          { field: "legal_name", message: "En çok 200 karakter girin." },
+          { field: "color", message: "Bu alan burada değiştirilemez." },
+        ],
+      },
+    });
+    host.close();
+  });
+
+  test("should set the file up at the first save and refuse a save of nothing", () => {
+    const { host, op, reply } = open({ fieldRequired: "Firma adını yazın." });
+    expect(op(COMPANY_CHANNELS.save, { phone: "0212" })).toMatchObject({
+      name: "Firmam",
+      phone: "0212",
+      version: 1,
+    });
+    expect(reply(COMPANY_CHANNELS.save, "metin")).toMatchObject({
+      ok: false,
+      error: {
+        code: "INVALID",
+        fields: [{ field: "name", message: "Firma adını yazın." }],
+      },
+    });
+    host.close();
+    const named = open();
+    expect(named.op(COMPANY_CHANNELS.save, { name: "Kaya" })).toMatchObject({
+      name: "Kaya",
+    });
+    named.host.close();
+  });
+});

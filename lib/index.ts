@@ -1,5 +1,10 @@
 // The pure entry: loads anywhere (main, the data process, a page). The list below IS the entry's
 // public contract; this file holds no logic.
+import { COMPANY_CHANNELS } from "./shared/company/company-channels";
+import type {
+  CompanyDetails,
+  CompanyEnsureInput,
+} from "./shared/company/company-channels";
 import { EngineError, isEngineError } from "./shared/errors/engine-error";
 import type { EngineErrorCode } from "./shared/errors/engine-error";
 import { createEventBus } from "./shared/events/create-event-bus";
@@ -221,6 +226,7 @@ export {
   defineTrialCounters,
   describeTrialUsage,
   done,
+  COMPANY_CHANNELS,
   ENGINE_KIT_TEXTS,
   EngineError,
   exportKind,
@@ -269,6 +275,8 @@ export type {
   ComposeSectorOptions,
   ComposeTrialCountersOptions,
   DescribeTrialUsageOptions,
+  CompanyDetails,
+  CompanyEnsureInput,
   EngineErrorCode,
   EngineEvent,
   EngineKitTexts,
