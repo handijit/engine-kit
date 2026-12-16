@@ -2,12 +2,17 @@
  * The company's channels every engine's data process answers (`createEngineDataHost`, 1.9):
  * `get` the company this file is (or null), `ensure` sets a new file up as the company the
  * registry gave it (app-kit's `startProgram` calls it before the first window), `save` changes
- * its details from Ayarlar > Firma (checked; a write).
+ * its details from Ayarlar > Firma (checked; a write); `logo` and `saveLogo` read and set the
+ * logo printouts carry (1.10, the owner, 16 Dec 2026; shown on printouts only).
  */
 const COMPANY_CHANNELS = Object.freeze({
   get: "core.company.get",
   ensure: "core.company.ensure",
   save: "core.company.save",
+  /** 1.10: the logo as a printout embeds it (`data:image/…;base64,…`) or null. */
+  logo: "core.company.logo",
+  /** 1.10: sets the logo from `{ logo: data URL }` or removes it (`{ logo: null }`); a write. */
+  saveLogo: "core.company.logo.save",
 } as const);
 
 /** What Ayarlar > Firma edits; null clears a detail. `version` is the optimistic lock. */

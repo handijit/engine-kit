@@ -163,4 +163,37 @@ describe("the company's operations", () => {
     });
     named.host.close();
   });
+
+  // 1.10 (the owner, 16 Dec 2026): Ayarlar › Firma's logo, shown on printouts only.
+  test("should keep, give and remove the logo printouts carry, and refuse what is no image", () => {
+    const { host, op, reply } = open();
+    const png = `data:image/png;base64,${Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2,
+    ]).toString("base64")}`;
+    const svg = `data:image/svg+xml;base64,${Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"/>'
+    ).toString("base64")}`;
+    expect(op(COMPANY_CHANNELS.logo)).toBeNull();
+    /* A file with no company yet is set up first. */
+    expect(op(COMPANY_CHANNELS.saveLogo, { logo: png })).toBe(png);
+    expect(op(COMPANY_CHANNELS.get)).toMatchObject({ name: "Firmam" });
+    expect(op(COMPANY_CHANNELS.logo)).toBe(png);
+    expect(op(COMPANY_CHANNELS.saveLogo, { logo: svg })).toBe(svg);
+    expect(op(COMPANY_CHANNELS.saveLogo, { logo: null })).toBeNull();
+    expect(op(COMPANY_CHANNELS.logo)).toBeNull();
+    for (const input of [
+      { logo: "data:text/plain;base64,AAAA" },
+      { logo: 7 },
+      {},
+      null,
+    ]) {
+      const answer = reply(COMPANY_CHANNELS.saveLogo, input);
+      expect(answer.ok).toBe(false);
+    }
+    const script = `data:image/svg+xml;base64,${Buffer.from(
+      "<svg><script>x()</script></svg>"
+    ).toString("base64")}`;
+    expect(reply(COMPANY_CHANNELS.saveLogo, { logo: script }).ok).toBe(false);
+    host.close();
+  });
 });

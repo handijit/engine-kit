@@ -60,6 +60,7 @@ const PURE_EXPORTS = [
 ] as const;
 
 const SQLITE_EXPORTS = [
+  "companyLogoUrl",
   "countedRowsSql",
   "createEngineContext",
   "createEngineDataHost",

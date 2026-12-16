@@ -68,7 +68,10 @@ import type {
   TrialUsageOptions,
 } from "./sqlite/trial-usage";
 
+import { companyLogoUrl } from "./sqlite/company-ops";
+
 export {
+  companyLogoUrl,
   countedRowsSql,
   createEngineContext,
   createEngineDataHost,

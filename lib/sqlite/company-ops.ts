@@ -2,7 +2,9 @@ import { newId } from "@handijitcom/data";
 import {
   initCompany,
   readCompany,
+  readCompanyLogo,
   updateCompany,
+  writeCompanyLogo,
 } from "@handijitcom/data/sqlite";
 import type { CompanyRow, DataContext } from "@handijitcom/data/sqlite";
 import { COMPANY_CHANNELS, EngineError } from "@handijitcom/engine-kit";
@@ -80,6 +82,32 @@ const readDetails = (
   return version === undefined ? { patch } : { version, patch };
 };
 
+const DATA_URL =
+  /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/u;
+
+/**
+ * The company's logo as a printout embeds it (1.10): `data:<type>;base64,…`, or null without one.
+ * A document's renderer (doc-template's letterhead) takes it as `company.logo`.
+ */
+const companyLogoUrl = (data: DataContext): string | null => {
+  const logo = readCompanyLogo(data);
+  return logo === null
+    ? null
+    : `data:${logo.mime};base64,${Buffer.from(logo.bytes).toString("base64")}`;
+};
+
+/** Reads `{ logo }`: a base64 data URL of an image, or null to remove it. */
+const readLogo = (input: unknown, texts: EngineKitTexts): Uint8Array | null => {
+  const logo = isRecord(input) ? input["logo"] : undefined;
+  if (logo === null) return null;
+  const match = typeof logo === "string" ? DATA_URL.exec(logo) : null;
+  if (match === null)
+    throw new EngineError(texts.invalidInput, "INVALID", {
+      fields: [{ field: "logo", message: texts.fieldKind("resim") }],
+    });
+  return new Uint8Array(Buffer.from(match[1] as string, "base64"));
+};
+
 /**
  * The company's operations of every engine's data process (`COMPANY_CHANNELS`): `get` the row
  * or null; `ensure` sets a file with no company up as the registry's (its id and name), and
@@ -89,7 +117,9 @@ const readDetails = (
 const companyOps = (
   data: DataContext,
   texts: EngineKitTexts
-): Readonly<Record<string, (input?: unknown) => CompanyRow | null>> => ({
+): Readonly<
+  Record<string, (input?: unknown) => CompanyRow | string | null>
+> => ({
   [COMPANY_CHANNELS.get]: () => readCompany(data),
   [COMPANY_CHANNELS.ensure]: (input) => {
     const company = readCompany(data);
@@ -116,6 +146,14 @@ const companyOps = (
       } as never);
     return updateCompany(data, version ?? company.version, patch as never);
   },
+  [COMPANY_CHANNELS.logo]: () => companyLogoUrl(data),
+  [COMPANY_CHANNELS.saveLogo]: (input) => {
+    const bytes = readLogo(input, texts);
+    if (readCompany(data) === null)
+      initCompany(data, { id: newId(), name: DEFAULT_NAME });
+    writeCompanyLogo(data, bytes);
+    return companyLogoUrl(data);
+  },
 });
 
-export { companyOps };
+export { companyLogoUrl, companyOps };

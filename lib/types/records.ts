@@ -523,7 +523,11 @@ type RecordImportCommit =
 type RecordImportUndo = {
   readonly ok: true;
   readonly done: number;
-  readonly skipped: readonly { readonly id: number; readonly reason: string }[];
+  /** 1.10: an id is a number or a text, as data 2.3+ gives it (a record's UUID). */
+  readonly skipped: readonly {
+    readonly id: number | string;
+    readonly reason: string;
+  }[];
 };
 
 /** A list as a spreadsheet's rows (`@handijitcom/data/sheet`'s `exportTables` writes it). */

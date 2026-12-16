@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-16
+
+### Added
+
+- **The company's logo** (the owner, 16 Dec 2026: Ayarlar › Firma "Logo yükle", printouts only).
+  Every engine's data process answers `COMPANY_CHANNELS.logo` (the logo as a `data:` URL, or
+  null) and `COMPANY_CHANNELS.saveLogo` (`{ logo: data URL }` sets it, `{ logo: null }` removes it;
+  PNG, JPEG, WebP or a drawing-only SVG, at most 1 MB; a write). `companyLogoUrl(data)` (sqlite
+  entry) gives a document's renderer the `company.logo` doc-template's letterhead takes.
+- Requires `@handijitcom/data` ^2.4.0 (the SVG logo).
+
+### Fixed
+
+- `RecordImportUndo.skipped[].id` is a number or a text, as `@handijitcom/data` 2.3+ gives it.
+
 ## [1.9.0] - 2026-12-15
 
 The company in every engine's data process (template pilot). Additive.
