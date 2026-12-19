@@ -334,14 +334,7 @@ const recordSchemas = <F extends FieldMap>(
     record.import.duplicates !== undefined;
   const importRequest = schemaOf<RecordImportRequest>((value) => {
     if (!isObject(value)) return invalid();
-    const {
-      fileName,
-      rows,
-      mapping,
-      firstRow = 2,
-      maxCreates,
-      choices,
-    } = value;
+    const { fileName, rows, mapping, firstRow = 2, choices } = value;
     if (typeof fileName !== "string" || fileName.trim() === "")
       return invalid("fileName");
     if (
@@ -362,8 +355,6 @@ const recordSchemas = <F extends FieldMap>(
         return invalid(`mapping.${key}`);
     }
     if (!isWhole(firstRow, 1)) return invalid("firstRow");
-    if (maxCreates !== undefined && !isWhole(maxCreates, 0))
-      return invalid("maxCreates");
     if (choices !== undefined && !areChoices(choices, hinted))
       return invalid("choices");
     return {
@@ -372,9 +363,6 @@ const recordSchemas = <F extends FieldMap>(
         rows: rows as RecordImportRequest["rows"],
         mapping: mapping as RecordImportRequest["mapping"],
         firstRow: firstRow as number,
-        ...(maxCreates === undefined
-          ? {}
-          : { maxCreates: maxCreates as number }),
         ...(choices === undefined
           ? {}
           : { choices: choices as RecordImportChoice[] }),

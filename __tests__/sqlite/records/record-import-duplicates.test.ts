@@ -174,7 +174,6 @@ describe("record import: duplicate hint", () => {
             { row: 4, action: "skip" },
             { row: 99, action: "skip" },
           ],
-          maxCreates: 2,
         }
       )
     );

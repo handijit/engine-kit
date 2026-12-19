@@ -3,8 +3,9 @@ import type { ServiceErrorOptions } from "@handijitcom/data";
 
 /**
  * The refusals every engine shares: a bad input, a record that is not there, a write that
- * collides with the record's state or another write, a missing permission, the trial, an
- * operation of a module the program has turned off.
+ * collides with the record's state or another write, a missing permission, an operation of a
+ * module the program has turned off. (A write while the program is read-only is refused in main
+ * by app-kit's guard with `@handijitcom/license`'s `READ_ONLY`.)
  */
 type EngineErrorCode =
   | "INVALID"
@@ -12,8 +13,6 @@ type EngineErrorCode =
   | "CONFLICT"
   | "WRONG_STATUS"
   | "FORBIDDEN"
-  | "NOT_ENTITLED"
-  | "LIMIT_REACHED"
   | "ENGINE_MODULE_OFF";
 
 /**

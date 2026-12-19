@@ -2,8 +2,8 @@
 # The gate measures the source; this measures the tarball a consumer installs. It packs the built
 # package, installs the tarball into an empty project with its peers, and loads every entry by
 # its published name as an ES module and as CommonJS, then runs real work through each: a record
-# defined, saved and listed on a migrated file, a sector composed with an add-on's item, a trial
-# counted, a seeded world. Run it after `npm run build`. Network access is needed for the peers.
+# defined, saved and listed on a migrated file, a sector composed with its registration items, a
+# migrated file's tables, a seeded world. Run it after `npm run build`. Network access is needed for the peers.
 set -e
 
 ROOT="$(pwd)"
@@ -60,9 +60,8 @@ if (items.list({ search: "barda" }).total !== 1 || refused?.code !== "CONFLICT")
 db.close();
 
 const composed = composeSector({
-  engine: { groups: [], sectorItem: (section) => section, points: { reports: [{ id: "a" }, { id: "b", addon: "e-fatura" }] } },
+  engine: { groups: [], sectorItem: (section) => section, points: { reports: [{ id: "a" }, { id: "b" }] } },
   sector: defineSector({ id: "lastik", label: "Lastikçi" }),
-  isAddonEnabled: (addon) => addon === "e-fatura",
 });
 if (composed.points.reports.length !== 2) throw new Error("ESM: the pure entry is broken");
 if (createRandom(42)() !== 0.6011037519201636) throw new Error("ESM: the testing entry is broken");
@@ -71,20 +70,17 @@ JS
 
 cat > cjs.cjs <<'JS'
 const { DatabaseSync } = require("node:sqlite");
-const { composeSector, defineTrialCounters, trialPeriod } = require("@handijitcom/engine-kit");
-const { createEngineContext, createTrialUsage, migrateModules } = require("@handijitcom/engine-kit/sqlite");
+const { composeSector } = require("@handijitcom/engine-kit");
+const { migrateModules, moduleTables } = require("@handijitcom/engine-kit/sqlite");
 const { generateSteps } = require("@handijitcom/engine-kit/testing");
 
-const period = trialPeriod("monthly", "2026-12-31T22:00:00.000Z", "Europe/Istanbul");
-if (period.fromDate !== "2027-01-01") throw new Error("CJS: the pure entry is broken");
-const bare = composeSector({ engine: { groups: [], sectorItem: (s) => s, points: { reports: [{ id: "a", addon: "sms" }] } } });
-if (bare.points.reports.length !== 0) throw new Error("CJS: an add-on item attached without a license");
+const bare = composeSector({ engine: { groups: [], sectorItem: (s) => s, points: { reports: [{ id: "a" }] } } });
+if (bare.points.reports.length !== 1) throw new Error("CJS: the pure entry is broken");
 const db = new DatabaseSync(":memory:");
-migrateModules(db, []);
-const counters = defineTrialCounters([{ key: "kayit", label: "kayıt", window: "total" }]);
-const usage = createTrialUsage(createEngineContext(db).data, { counters, counts: [{ counter: "kayit", table: "enginekit_trial_exempt", includeDeleted: true }] });
+const report = migrateModules(db, []);
 db.close();
-if (typeof usage.count !== "function") throw new Error("CJS: the sqlite entry is broken");
+if (report[0]?.name !== "data" || moduleTables([]).list().length === 0)
+  throw new Error("CJS: the sqlite entry is broken");
 if (generateSteps({ seed: 1, length: 3, ops: ["a"] }).length !== 3) throw new Error("CJS: the testing entry is broken");
 console.log("@handijitcom/engine-kit and its /sqlite, /testing entries: CJS OK");
 JS

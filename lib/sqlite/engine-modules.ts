@@ -16,11 +16,6 @@ import type {
   Transaction,
 } from "@handijitcom/data/sqlite";
 
-import {
-  ENGINE_KIT_SCHEMA_STEPS,
-  ENGINE_KIT_TABLES,
-} from "./engine-kit-schema";
-
 /**
  * The layer a module's tables belong to (catalog §1): `infrastructure` (altyapı), `connector`
  * (bağlayıcı), `domain`, `engine` (motor) and `sector` (a program's sector package).
@@ -102,8 +97,8 @@ const MIGRATION_RANK: Readonly<Record<EngineLayer, number>> = {
 // A catalog short name has no `_` (catalog §2.6: hyphens dropped); a sector's is `paket_<slug>`.
 const NAME = /^(?:[a-z][a-z0-9]{0,39}|paket_[a-z][a-z0-9]{0,33})$/;
 const SECTOR_NAME = /^paket_[a-z][a-z0-9]*$/;
-// Modules every chain has, first: data's own tables and this package's.
-const BASE = new Set(["data", "enginekit"]);
+// The module every chain has, first: data's own tables.
+const BASE = new Set(["data"]);
 
 const fail = (caller: string, message: string): never => {
   throw new TypeError(`${caller}: ${message}`);
@@ -254,7 +249,7 @@ const orderModules = (
 
 /**
  * The program's tables to their latest version in one transaction (data contract §10.1):
- * `@handijitcom/data`'s own, this package's, then `beforeModules` (the L0 phase, when given), then
+ * `@handijitcom/data`'s own, then `beforeModules` (the L0 phase, when given), then
  * each module in `orderModules` order. A step that fails undoes the whole chain; tables of
  * modules not listed (another program's `paket_` tables in a file this one opened) are not
  * touched.
@@ -274,14 +269,6 @@ const migrateModules = (
   return transaction(() => {
     const base: ModuleMigrationReport[] = [
       { name: "data", ...migrateDataTables(db, { transaction }) },
-      {
-        name: "enginekit",
-        ...migrateModule(db, {
-          name: "enginekit",
-          steps: ENGINE_KIT_SCHEMA_STEPS,
-          transaction,
-        }),
-      },
     ];
     beforeModules?.(db, transaction);
     return [
@@ -300,13 +287,12 @@ const migrateModules = (
 };
 
 /**
- * Every table of the program, `@handijitcom/data`'s and this package's first, then each module's in
+ * Every table of the program, `@handijitcom/data`'s first, then each module's in
  * migration order: the registry sync, sample removal and the archive read.
  */
 const moduleTables = (modules: readonly EngineModule[]): TableRegistry =>
   createTableRegistry(
     ...Object.values(DATA_TABLES),
-    ...ENGINE_KIT_TABLES,
     ...orderModules(modules).flatMap((module) => module.tables)
   );
 

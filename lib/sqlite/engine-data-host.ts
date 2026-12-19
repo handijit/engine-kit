@@ -25,7 +25,6 @@ import type {
 import { companyOps } from "./company-ops";
 import { createEngineContext } from "./engine-context";
 import type { EngineContext } from "./engine-context";
-import { ENGINE_KIT_SCHEMA_STEPS } from "./engine-kit-schema";
 import {
   defineEngineModule,
   migrateModules,
@@ -201,10 +200,8 @@ const createEngineDataHost = ({
       );
     ids.add(record.id);
   }
-  const steps = chain.reduce(
-    (count, module) => count + module.steps.length,
-    ENGINE_KIT_SCHEMA_STEPS.length
-  );
+  // Version 1 is data's own tables (the import batches), then one version per module step.
+  const steps = chain.reduce((count, module) => count + module.steps.length, 1);
   const migrations = Array.from({ length: steps }, (_, index) => ({
     version: index + 1,
     name: `${engine.name}-${String(index + 1)}`,

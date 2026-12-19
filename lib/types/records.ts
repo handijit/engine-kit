@@ -389,8 +389,6 @@ type RecordDefinition<F extends FieldMap = FieldMap> = {
     readonly write: string;
     readonly remove?: string;
   };
-  /** The trial counter its live, non-sample rows count toward (`urun`). */
-  readonly trialCounter?: string;
   /** Its sample rows (data contract §9.5), seeded marked in `data_sample`. */
   sample?(context: SampleContext): readonly RowInput<F>[];
 };
@@ -454,11 +452,6 @@ type RecordImportRequest = {
   /** The sheet's row number of the first data row, for the report. Default 2. */
   readonly firstRow?: number;
   /**
-   * The most new records the commit may add: what the trial leaves (main knows the license);
-   * more is refused as `LIMIT_REACHED`. None: no limit.
-   */
-  readonly maxCreates?: number;
-  /**
    * What to do with a row the duplicate hint found candidates for, by the sheet's row number
    * (only for a definition that declares `import.duplicates`); a row without a choice is added.
    */
@@ -510,7 +503,7 @@ type RecordImportReport = {
   readonly rows: readonly RecordImportRow[];
 };
 
-/** A commit's answer: the batch to undo it by, or the refusal (rows with errors, the trial). */
+/** A commit's answer: the batch to undo it by, or the refusal (rows with errors). */
 type RecordImportCommit =
   | {
       readonly ok: true;

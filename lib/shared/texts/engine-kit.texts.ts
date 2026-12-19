@@ -1,15 +1,9 @@
-import type { TrialWindow } from "../../types/trial";
-
 /** Every sentence the package shows a user, in Turkish; each factory takes `texts` to replace any. */
 type EngineKitTexts = {
   /** The heading of the one sidebar group that holds a sector package's screens (G2). */
   sectorGroup: string;
   /** The settings group of a sector package's settings. */
   sectorSettings: string;
-  /** A write refused because no license (trial or subscription) is in force. */
-  notEntitled: string;
-  /** A write refused because a trial counter is used up. */
-  limitReached: (label: string, window: TrialWindow, max: number) => string;
   /** An operation's input that its channel's schema refused. */
   invalidInput: string;
   /** A removal refused because another record still points at the record. */
@@ -48,8 +42,6 @@ type EngineKitTexts = {
   staleCursor: string;
   /** An import cell rounded to the field's scale (data contract §4.4). */
   importRounded: string;
-  /** An import that would add more records than the trial leaves. */
-  importTooMany: (max: number) => string;
   /** An import row whose key matches more than one row of the same file. */
   importDuplicateKey: string;
   /** An import row whose choice updates a record that is not one of its candidates. */
@@ -71,20 +63,9 @@ type EngineKitTexts = {
 const formatCount = (value: number): string =>
   new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(value);
 
-const WINDOW_PHRASE: Readonly<Record<TrialWindow, string>> = {
-  total: "en çok",
-  structure: "en çok",
-  monthly: "ayda en çok",
-  daily: "günde en çok",
-};
-
 const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   sectorGroup: "Sektör",
   sectorSettings: "Sektör",
-  notEntitled:
-    "Deneme süreniz doldu. Kayıt eklemek ve değiştirmek için abone olun; verileriniz yerinde duruyor.",
-  limitReached: (label: string, window: TrialWindow, max: number): string =>
-    `Deneme sürümünde ${WINDOW_PHRASE[window]} ${formatCount(max)} ${label} kullanılabilir. Sınırsız kullanım için abone olun.`,
   invalidInput: "Girilen bilgiler geçerli değil. İşaretli alanları düzeltin.",
   inUse:
     "Bu kayıt başka kayıtlarda kullanılıyor; silinemez. Silmek yerine pasif yapın.",
@@ -110,8 +91,6 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   moduleOff: "Bu bölüm bu programda kapalı.",
   staleCursor: "Liste değişti. Listeyi baştan yükleyin.",
   importRounded: "Ondalık haneler alanın hassasiyetine yuvarlandı.",
-  importTooMany: (max: number): string =>
-    `Deneme sürümünde en çok ${formatCount(max)} yeni kayıt daha eklenebilir. Dosyayı bölün ya da abone olun.`,
   importDuplicateKey:
     "Bu anahtar dosyada birden çok satırda var. Satırlardan birini çıkarın.",
   importNotCandidate:

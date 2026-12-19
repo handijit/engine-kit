@@ -171,7 +171,6 @@ export const PRODUCT = defineRecord({
     write: "products.write",
     remove: "products.remove",
   },
-  trialCounter: "urun",
   sample: ({ idsOf }) => [
     { code: "ORN-1", name: "Örnek ürün", category_id: idsOf("category")[0] },
   ],

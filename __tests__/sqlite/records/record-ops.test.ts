@@ -2,21 +2,12 @@ import { describe, expect, test } from "vitest";
 
 import {
   createOpCaller,
-  createTrialGuard,
-  defineTrialCounters,
   recordChannelNames,
   recordChannelRules,
   recordChannels,
-  recordTrialCount,
-  recordTrialRules,
 } from "../../../lib/index";
-import { createTrialUsage, recordOps } from "../../../lib/sqlite";
-import {
-  CATEGORY,
-  openRecordWorld,
-  PREFIX,
-  PRODUCT,
-} from "../../support/records";
+import { recordOps } from "../../../lib/sqlite";
+import { CATEGORY, openRecordWorld, PRODUCT } from "../../support/records";
 
 const ID = "0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c71";
 
@@ -123,7 +114,7 @@ describe("recordOps", () => {
   });
 });
 
-describe("record channels with access and the trial", () => {
+describe("record channels with access", () => {
   test("should give every channel the requirement access's channel rules take", () => {
     const rules = {
       ...recordChannelRules(PRODUCT),
@@ -151,56 +142,5 @@ describe("record channels with access and the trial", () => {
       access: "write",
       permissions: [],
     });
-  });
-
-  test("should count a new record toward the trial, refused in main at the limit", async () => {
-    const world = openRecordWorld();
-    const counters = defineTrialCounters([
-      { key: "urun", label: "ürün", window: "total" },
-    ]);
-    const usage = createTrialUsage(world.context.data, {
-      counters,
-      counts: [recordTrialCount(PRODUCT, PREFIX)!],
-    });
-    expect(recordTrialCount(CATEGORY, PREFIX)).toBeNull();
-    const guard = createTrialGuard({
-      counters,
-      license: {
-        isEntitled: () => true,
-        check: (_limit, used = 0) =>
-          used < 1
-            ? { isAllowed: true }
-            : {
-                isAllowed: false,
-                reason: "limit-reached",
-                limit: "urun",
-                max: 1,
-              },
-      },
-      writes: Object.keys(recordChannels(PRODUCT)),
-      rules: recordTrialRules(PRODUCT),
-      usage: async (keys) => usage.usage(keys),
-    });
-    expect(await guard.check("products:save", { code: "A" })).toEqual({
-      ok: true,
-    });
-    const saved = world.products.save({ code: "A", name: "Ayran" });
-    expect(await guard.check("products:save", { code: "B" })).toMatchObject({
-      ok: false,
-      code: "LIMIT_REACHED",
-    });
-    expect(
-      await guard.check("products:save", { id: saved.id, version: 1 })
-    ).toEqual({ ok: true });
-    expect(
-      await guard.check("products:restore", { id: saved.id, version: 1 })
-    ).toMatchObject({ ok: false });
-    expect(await guard.check("products:import-commit", {})).toMatchObject({
-      ok: false,
-    });
-    expect(await guard.check("products:save", null)).toMatchObject({
-      ok: false,
-    });
-    expect(recordTrialRules(CATEGORY)).toEqual({});
   });
 });

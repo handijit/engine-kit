@@ -8,10 +8,6 @@ import {
   createEngineContext,
   defineEngineModule,
   defineSectorModule,
-  ENGINE_KIT_SCHEMA,
-  ENGINE_KIT_SCHEMA_STEPS,
-  ENGINE_KIT_TABLES,
-  ENGINE_KIT_TRIAL_EXEMPT,
   foreignSectorTables,
   migrateModules,
   moduleTables,
@@ -98,11 +94,6 @@ describe("defineEngineModule", () => {
       "data's name",
       { name: "data", layer: "infrastructure", steps: ["x"] },
       /"data" is migrated by migrateModules itself/,
-    ],
-    [
-      "this package's name",
-      { name: "enginekit", layer: "infrastructure", steps: ["x"] },
-      /migrated by migrateModules itself/,
     ],
     [
       "paket",
@@ -202,7 +193,7 @@ describe("orderModules", () => {
 });
 
 describe("migrateModules", () => {
-  test("should migrate data's tables, this package's and each module in its own savepoint", () => {
+  test("should migrate data's tables and each module in its own savepoint", () => {
     const db = new DatabaseSync(":memory:");
     const report = migrateModules(db, [
       module("stock", "domain", ["product"]),
@@ -210,7 +201,6 @@ describe("migrateModules", () => {
     ]);
     expect(report).toEqual([
       { name: "data", from: 0, to: expect.any(Number) },
-      { name: "enginekit", from: 0, to: ENGINE_KIT_SCHEMA_STEPS.length },
       { name: "product", from: 0, to: 1 },
       { name: "stock", from: 0, to: 1 },
     ]);
@@ -273,17 +263,10 @@ describe("migrateModules", () => {
       "product_schema",
       "stock_schema",
     ]);
-    expect(names).toContain("enginekit_trial_exempt");
-    expect(names.indexOf("enginekit_schema")).toBeLessThan(
-      names.indexOf("product_item")
-    );
+    expect(names.some((name) => name.startsWith("enginekit_"))).toBe(false);
     expect(names.indexOf("product_schema")).toBeLessThan(
       names.indexOf("stock_schema")
     );
-    expect(ENGINE_KIT_TABLES).toEqual([
-      ENGINE_KIT_TRIAL_EXEMPT,
-      ENGINE_KIT_SCHEMA,
-    ]);
   });
 });
 

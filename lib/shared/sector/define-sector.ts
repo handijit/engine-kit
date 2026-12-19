@@ -8,11 +8,7 @@ import type {
   SectorSetting,
   SectorSpec,
 } from "../../types/sector";
-import type { SectorTrialCounter, TrialCountQuery } from "../../types/trial";
-import { isAddonId } from "../helpers/addon-id.helper";
 import { isSettingValue } from "../helpers/setting-value.helper";
-import { checkTrialCountQuery } from "../trial/check-trial-count";
-import { checkTrialCounter, counterList } from "../trial/define-trial-counters";
 
 // A sector's slug becomes the module `paket_<id>` (at most 40 characters, data's module names).
 const SECTOR_ID = /^[a-z][a-z0-9]{0,33}$/;
@@ -161,11 +157,6 @@ const checkPoints = (
       if (seen.has(item.id)) {
         fail(`the point "${point}" receives "${item.id}" twice`);
       }
-      if (item.addon !== undefined && !isAddonId(item.addon)) {
-        fail(
-          `the item "${item.id}" of the point "${point}" names the add-on ${JSON.stringify(item.addon)}; an add-on id is lower-case letters, digits and -`
-        );
-      }
       seen.add(item.id);
     }
     checked[point] = Object.freeze([...(items as RegistrationItem[])]);
@@ -173,40 +164,11 @@ const checkPoints = (
   return Object.freeze(checked);
 };
 
-const checkTrialCounters = (
-  counters: SectorSpec<unknown>["trialCounters"]
-): readonly SectorTrialCounter[] => {
-  const checked = listOf(counters, "trialCounters").map(
-    (spec): SectorTrialCounter => {
-      const counter = checkTrialCounter(spec, fail);
-      const count = (spec as { count?: unknown }).count;
-      if (counter.source === "main") {
-        if (count !== undefined) {
-          fail(`"${counter.key}" is counted in main; it takes no count`);
-        }
-        return Object.freeze({ ...counter, source: "main" as const });
-      }
-      return Object.freeze({
-        ...counter,
-        source: "data" as const,
-        count: checkTrialCountQuery(counter, count as TrialCountQuery, fail),
-      });
-    }
-  );
-  // Each key once.
-  counterList(
-    checked.map((counter) => checkTrialCounter(counter, fail)),
-    fail
-  );
-  return Object.freeze(checked);
-};
-
 /**
  * A sector package, checked once: the screens it adds (each a tab of a section of the one
  * "Sektör" sidebar group, stok G2), its settings, the engine's words it changes, the engine's
- * sidebar sections it hides or renames, what it registers at the engine's registration
- * points (each item tagged with the add-on it belongs to, if any) and the trial counters it adds
- * to the engine's. Its tables are `paket_<id>_…` and migrate from `defineSectorModule` in the
+ * sidebar sections it hides or renames and what it registers at the engine's registration
+ * points. Its tables are `paket_<id>_…` and migrate from `defineSectorModule` in the
  * data process.
  */
 const defineSector = <
@@ -261,7 +223,6 @@ const defineSector = <
     hide: Object.freeze([...hide]),
     rename,
     points: checkPoints(spec.points) as Sector<Component, Points>["points"],
-    trialCounters: checkTrialCounters(spec.trialCounters),
   });
 };
 

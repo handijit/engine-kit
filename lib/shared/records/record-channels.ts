@@ -2,11 +2,9 @@ import type { ImportField } from "@handijitcom/data";
 
 import type { ChannelSpec, StandardSchema } from "../../types/ops";
 import type { FieldDef, RecordDefinition, TextRef } from "../../types/records";
-import type { TrialCountDeclaration } from "../../types/trial";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import { own } from "../helpers/own.helper";
 import { plainText } from "./record-cells";
-import { recordTableName } from "./record-columns";
 import { channelBase } from "./define-record";
 import { answerSchema, recordSchemas } from "./record-schemas";
 import { isWritable } from "./record-values";
@@ -158,46 +156,6 @@ const recordChannelRules = (
 };
 
 /**
- * The trial guard's rules for a record with a trial counter (`createTrialGuard`'s `rules`): a
- * save of a new record, a restore (a live row again) and an import commit count toward it.
- * None for a record without a counter.
- */
-const recordTrialRules = (
-  definition: RecordDefinition
-): Readonly<Record<string, (input: unknown) => string | null>> => {
-  const counter = definition.trialCounter;
-  if (counter === undefined) return Object.freeze({});
-  const names = recordChannelNames(definition);
-  const rules: Record<string, (input: unknown) => string | null> = {
-    [names.save as string]: (input) =>
-      typeof input === "object" &&
-      input !== null &&
-      typeof (input as { id?: unknown }).id === "string"
-        ? null
-        : counter,
-    [names.restore as string]: () => counter,
-  };
-  if (names["import-commit"] !== undefined)
-    rules[names["import-commit"]] = () => counter;
-  return Object.freeze(rules);
-};
-
-/**
- * How the data process counts a record's trial counter (`createTrialUsage`'s `counts`): its
- * table's live, non-sample rows. Null for a record without a counter.
- */
-const recordTrialCount = (
-  definition: RecordDefinition,
-  prefix: string
-): TrialCountDeclaration | null =>
-  definition.trialCounter === undefined
-    ? null
-    : Object.freeze({
-        counter: definition.trialCounter,
-        table: recordTableName(definition, prefix),
-      });
-
-/**
  * The fields an import can fill, as `@handijitcom/data`'s column mapping helpers take them
  * (`suggestMapping`): every writable field, with its label, kind, whether it is required and
  * the header texts it is also known by.
@@ -235,6 +193,4 @@ export {
   recordChannelRules,
   recordChannels,
   recordImportFields,
-  recordTrialCount,
-  recordTrialRules,
 };

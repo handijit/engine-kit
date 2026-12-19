@@ -32,8 +32,6 @@ import {
   recordChannelRules,
   recordChannels,
   recordImportFields,
-  recordTrialCount,
-  recordTrialRules,
 } from "./shared/records/record-channels";
 import type {
   RecordAction,
@@ -109,22 +107,6 @@ import {
 } from "./shared/sector/sector-settings";
 import { ENGINE_KIT_TEXTS } from "./shared/texts/engine-kit.texts";
 import type { EngineKitTexts } from "./shared/texts/engine-kit.texts";
-import { composeTrialCounters } from "./shared/trial/compose-trial-counters";
-import type {
-  ComposedTrialCounters,
-  ComposeTrialCountersOptions,
-} from "./shared/trial/compose-trial-counters";
-import { createTrialGuard } from "./shared/trial/create-trial-guard";
-import type {
-  TrialGuard,
-  TrialGuardOptions,
-  TrialRule,
-} from "./shared/trial/create-trial-guard";
-import { defineTrialCounters } from "./shared/trial/define-trial-counters";
-import { describeTrialUsage } from "./shared/trial/describe-trial-usage";
-import type { DescribeTrialUsageOptions } from "./shared/trial/describe-trial-usage";
-import { trialPeriod } from "./shared/trial/trial-period";
-import { trialRefusal } from "./shared/trial/trial-refusal";
 import type { EngineEvent, EventBus, EventHandler } from "./types/events";
 import type {
   ChannelMap,
@@ -194,22 +176,6 @@ import type {
   SectorSettingValue,
   SectorSpec,
 } from "./types/sector";
-import type {
-  AccessCheckLike,
-  LicenseLike,
-  SectorTrialCounter,
-  TrialCountDeclaration,
-  TrialCounter,
-  TrialCounters,
-  TrialCounterSource,
-  TrialCounterSpec,
-  TrialCountQuery,
-  TrialPeriod,
-  TrialUsageRow,
-  TrialVerdict,
-  TrialWindow,
-} from "./types/trial";
-
 export {
   answered,
   checkRecordInput,
@@ -217,14 +183,10 @@ export {
   checkSectorSettings,
   columnValues,
   composeSector,
-  composeTrialCounters,
   createEventBus,
   createOpCaller,
-  createTrialGuard,
   defineRecord,
   defineSector,
-  defineTrialCounters,
-  describeTrialUsage,
   done,
   COMPANY_CHANNELS,
   ENGINE_KIT_TEXTS,
@@ -244,8 +206,6 @@ export {
   recordSchemas,
   recordTable,
   recordTableName,
-  recordTrialCount,
-  recordTrialRules,
   refTable,
   refusalOf,
   refusedWithin,
@@ -255,12 +215,9 @@ export {
   recordExportTable,
   recordImportCore,
   sortColumn,
-  trialPeriod,
-  trialRefusal,
   writeCell,
 };
 export type {
-  AccessCheckLike,
   AnswerOptions,
   CellResult,
   ChannelMap,
@@ -271,10 +228,7 @@ export type {
   CodeSequence,
   ColumnValue,
   ComposedSector,
-  ComposedTrialCounters,
   ComposeSectorOptions,
-  ComposeTrialCountersOptions,
-  DescribeTrialUsageOptions,
   CompanyDetails,
   CompanyEnsureInput,
   EngineErrorCode,
@@ -292,7 +246,6 @@ export type {
   FilterDef,
   FilterKind,
   FilterValue,
-  LicenseLike,
   ListColumn,
   NavGroupLike,
   NavItemLike,
@@ -363,26 +316,12 @@ export type {
   SectorSettingsGroup,
   SectorSettingValue,
   SectorSpec,
-  SectorTrialCounter,
   ServiceRecordOpsOptions,
   StandardIssue,
   StandardResult,
   StandardSchema,
   StoredValue,
   TextRef,
-  TrialCountDeclaration,
-  TrialCounter,
-  TrialCounters,
-  TrialCounterSource,
-  TrialCounterSpec,
-  TrialCountQuery,
-  TrialGuard,
-  TrialGuardOptions,
-  TrialPeriod,
-  TrialRule,
-  TrialUsageRow,
-  TrialVerdict,
-  TrialWindow,
   ValueResult,
   WriteCellOptions,
 };

@@ -407,7 +407,7 @@ describe("serviceRecordOps: export and import", () => {
     expect(events).toEqual(["removed Kefir", "saved Eski"]);
   });
 
-  test("should refuse a commit with errors or beyond what the trial leaves", () => {
+  test("should refuse a commit with errors", () => {
     const world = openWorld();
     const { call } = openOps(world);
     expect(
@@ -416,23 +416,6 @@ describe("serviceRecordOps: export and import", () => {
       ok: false,
       code: "INVALID",
       report: { errorCount: 1 },
-    });
-    expect(
-      call(
-        "import-commit",
-        sheet(
-          [
-            ["A", "Bir", null, null],
-            ["B", "İki", null, null],
-          ],
-          { maxCreates: 1 }
-        )
-      )
-    ).toMatchObject({
-      ok: false,
-      code: "LIMIT_REACHED",
-      details: { maxCreates: 1 },
-      report: { createCount: 2 },
     });
     expect(world.rows.size).toBe(0);
     expect(call("import-commit", { fileName: 1 })).toMatchObject({

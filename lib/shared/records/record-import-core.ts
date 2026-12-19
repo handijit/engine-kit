@@ -87,13 +87,6 @@ type PipelineRequest = RecordImportRequest & {
   readonly fileName: string;
 };
 
-/** The undo of a commit that went beyond what the trial leaves. */
-class TooMany extends Error {
-  constructor(readonly report: RecordImportReport) {
-    super("too many");
-  }
-}
-
 /**
  * A record's spreadsheet import over `@handijitcom/data`'s pipeline, whoever keeps its rows (the
  * record's table, a service): each mapped cell read for its field (`readCell`: a number at its
@@ -325,12 +318,6 @@ const recordImportCore = <Step extends { readonly id: number }>({
       ...(hints === undefined ? {} : { skipCount }),
       rows: report,
     };
-    if (
-      apply &&
-      request.maxCreates !== undefined &&
-      createCount > request.maxCreates
-    )
-      throw new TooMany(result);
     return { report: result, undo: steps };
   };
 
@@ -364,28 +351,16 @@ const recordImportCore = <Step extends { readonly id: number }>({
 
   const commit = (request: unknown): RecordImportCommit => {
     const valid = checked(request);
-    try {
-      const result = pipeline.commit(valid, valid.rows);
-      if (result.ok) return result;
-      return {
-        ok: false,
-        code: "INVALID",
-        message: result.message,
-        fields: [],
-        details: {},
-        report: result.report,
-      };
-    } catch (error) {
-      if (!(error instanceof TooMany)) throw error;
-      return {
-        ok: false,
-        code: "LIMIT_REACHED",
-        message: sentences.importTooMany(valid.maxCreates as number),
-        fields: [],
-        details: { maxCreates: valid.maxCreates as number },
-        report: error.report,
-      };
-    }
+    const result = pipeline.commit(valid, valid.rows);
+    if (result.ok) return result;
+    return {
+      ok: false,
+      code: "INVALID",
+      message: result.message,
+      fields: [],
+      details: {},
+      report: result.report,
+    };
   };
 
   const undo = (batchId: number): RecordImportUndo => ({

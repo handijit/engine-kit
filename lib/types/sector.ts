@@ -1,5 +1,3 @@
-import type { SectorTrialCounter } from "./trial";
-
 /** A top-level entry of the "Sektör" sidebar group; its screens are its tabs. */
 type SectorSection = {
   /** Lower-case letters, digits and `-`; unique within the sector. */
@@ -62,16 +60,9 @@ type SectorSetting =
 /** A value of a sector setting. */
 type SectorSettingValue = boolean | number | string;
 
-/**
- * Something registered at a registration point: a report, a tour stop, an import kind. An item
- * an add-on contributes names it in `addon` (`e-fatura`, `sms`): its code ships in every
- * release, and `composeSector` attaches it only when `isAddonEnabled` says the license has
- * that add-on (data contract §13).
- */
+/** Something registered at a registration point: a report, a tour stop, an import kind. */
 type RegistrationItem = {
   readonly id: string;
-  /** The add-on it belongs to; none: part of the engine or the sector, always attached. */
-  readonly addon?: string;
 };
 
 /** An engine's registration points by name, each with the items registered there. */
@@ -98,11 +89,6 @@ type SectorSpec<
   readonly rename?: Readonly<Record<string, string>>;
   /** What it registers at the engine's registration points. */
   readonly points?: { readonly [K in keyof Points]?: Points[K] };
-  /**
-   * The trial counters it adds to the engine's, each with how it is counted (SKT's `parti` over
-   * `stock_lot`) or counted in main (`source: "main"`, Barkodlu's `okutma_cihazi`).
-   */
-  readonly trialCounters?: readonly SectorTrialCounter[];
 };
 
 /** A checked, frozen sector package. */
@@ -121,8 +107,6 @@ type Sector<
   readonly hide: readonly string[];
   readonly rename: Readonly<Record<string, string>>;
   readonly points: { readonly [K in keyof Points]?: Points[K] };
-  /** Its trial counters, checked, each with its `source`. */
-  readonly trialCounters: readonly SectorTrialCounter[];
 };
 
 /** A sidebar section as `@handijitcom/app-kit`'s shell draws it (its `NavItemBase` fits). */

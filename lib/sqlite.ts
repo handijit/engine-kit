@@ -19,12 +19,6 @@ import type {
   SectorData,
 } from "./sqlite/engine-data-host";
 import {
-  ENGINE_KIT_SCHEMA,
-  ENGINE_KIT_SCHEMA_STEPS,
-  ENGINE_KIT_TABLES,
-  ENGINE_KIT_TRIAL_EXEMPT,
-} from "./sqlite/engine-kit-schema";
-import {
   defineEngineModule,
   defineSectorModule,
   foreignSectorTables,
@@ -54,42 +48,19 @@ import type {
   SetAsideOptions,
   SetAsideReport,
 } from "./sqlite/set-aside-tables";
-import {
-  countedRowsSql,
-  createTrialUsage,
-  exemptFromTrial,
-  isTrialExempt,
-  notExemptSql,
-} from "./sqlite/trial-usage";
-import type {
-  TrialCount,
-  TrialCountScope,
-  TrialUsage,
-  TrialUsageOptions,
-} from "./sqlite/trial-usage";
-
 import { companyLogoUrl } from "./sqlite/company-ops";
 
 export {
   companyLogoUrl,
-  countedRowsSql,
   createEngineContext,
   createEngineDataHost,
   createRecordRepository,
-  createTrialUsage,
   defineEngineModule,
   defineRecordsModule,
   defineSectorModule,
-  ENGINE_KIT_SCHEMA,
-  ENGINE_KIT_SCHEMA_STEPS,
-  ENGINE_KIT_TABLES,
-  ENGINE_KIT_TRIAL_EXEMPT,
-  exemptFromTrial,
   foreignSectorTables,
-  isTrialExempt,
   migrateModules,
   moduleTables,
-  notExemptSql,
   orderModules,
   recordModuleStep,
   recordOps,
@@ -118,8 +89,4 @@ export type {
   SectorData,
   SetAsideOptions,
   SetAsideReport,
-  TrialCount,
-  TrialCountScope,
-  TrialUsage,
-  TrialUsageOptions,
 };

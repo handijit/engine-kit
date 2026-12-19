@@ -176,7 +176,7 @@ const offsetOf = (cursor: string | null): number => {
  * cannot keep (its table is not the engine's `<prefix><id>`). The channels are `recordChannels'`
  * (`<channel>:list`, `get`, `save`, `remove`, `restore`, and the `export` and the import
  * (`import-preview`, `import-commit`, `import-undo`) when the definition declares them), so
- * `recordChannelRules` and `recordTrialRules` guard them as they guard a repository's; each
+ * `recordChannelRules` guards them as it guards a repository's; each
  * input is read by its channel's schema first. As `recordOps`: a list, an export, a dry run and
  * an import's undo answer their result and throw a refusal; the other actions answer
  * `{ ok: true, … }` or the refusal (`refusalOf`: a data code such as `VERSION_CONFLICT` passes

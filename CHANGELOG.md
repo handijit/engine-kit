@@ -6,6 +6,41 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-19
+
+The license-key model (D43): no trial, no free limits, no add-ons. A program is licensed and
+writable, or read-only; app-kit 7's guard refuses a write while `license.isWritable()` is false.
+
+### Removed
+
+- The trial counters: `defineTrialCounters`, `composeTrialCounters`, `createTrialGuard`,
+  `trialRefusal`, `trialPeriod`, `describeTrialUsage`, `recordTrialRules`, `recordTrialCount`
+  and the types `TrialCounter`, `TrialCounterSpec`, `TrialCounterSource`, `TrialCounters`,
+  `TrialCountQuery`, `TrialCountDeclaration`, `SectorTrialCounter`, `ComposeTrialCountersOptions`,
+  `ComposedTrialCounters`, `TrialWindow`, `TrialPeriod`, `TrialVerdict`, `TrialUsageRow`,
+  `TrialGuard`, `TrialGuardOptions`, `TrialRule`, `LicenseLike`, `AccessCheckLike`,
+  `DescribeTrialUsageOptions`.
+- `/sqlite`: `createTrialUsage`, `exemptFromTrial`, `isTrialExempt`, `countedRowsSql`,
+  `notExemptSql` (types `TrialCount`, `TrialCountScope`, `TrialUsage`, `TrialUsageOptions`), and
+  this package's tables with them: `ENGINE_KIT_TABLES`, `ENGINE_KIT_TRIAL_EXEMPT`,
+  `ENGINE_KIT_SCHEMA`, `ENGINE_KIT_SCHEMA_STEPS` (`enginekit_trial_exempt`, `enginekit_schema`).
+  `migrateModules` reports `data`, then the modules; `"enginekit"` is no longer a module name.
+- `RecordDefinition.trialCounter`, `RecordImportRequest.maxCreates` and the import commit's
+  `LIMIT_REACHED` refusal: an import adds every row it reads.
+- `SectorSpec.trialCounters`, `Sector.trialCounters`, `EngineShell.trialCounters`,
+  `ComposedSector.trialCounters` and `trialCounts`.
+- Add-ons: `RegistrationItem.addon` and `composeSector`'s `isAddonEnabled`; every registered
+  item is attached.
+- `EngineErrorCode` `NOT_ENTITLED` and `LIMIT_REACHED`; `ENGINE_KIT_TEXTS.notEntitled`,
+  `limitReached` and `importTooMany`. A write while the program is read-only is refused in main
+  by app-kit's guard with `@handijitcom/license`'s `READ_ONLY`.
+
+### Migration
+
+- A program drops its trial wiring (counters, usage channel, rules, `exemptFromTrial` in a sync
+  apply hook) and passes `license` to app-kit 7's `startProgram`; an engine drops
+  `trialCounters` and `isAddonEnabled`, and a record its `trialCounter`.
+
 ## [1.10.0] - 2026-12-16
 
 ### Added

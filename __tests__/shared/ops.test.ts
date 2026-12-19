@@ -11,7 +11,6 @@ import {
   refusalOf,
   refusedWithin,
   saved,
-  trialRefusal,
 } from "../../lib/index";
 import type { ChannelMap, OpsOf, StandardSchema } from "../../lib/index";
 
@@ -154,33 +153,6 @@ describe("refusals", () => {
     ).toThrow("disk");
     expect(log).toEqual(["kept"]);
   });
-
-  test("should give a trial verdict the refusal shape with its reason, counter and limit", () => {
-    expect(
-      trialRefusal({
-        ok: false,
-        code: "LIMIT_REACHED",
-        message: "Sınır",
-        counter: "urun",
-        max: 20,
-      })
-    ).toEqual({
-      ok: false,
-      code: "LIMIT_REACHED",
-      message: "Sınır",
-      fields: [],
-      details: { reason: "trialLimit", counter: "urun", max: 20 },
-    });
-    expect(
-      trialRefusal({
-        ok: false,
-        code: "NOT_ENTITLED",
-        message: "Salt okunur",
-        counter: null,
-        max: null,
-      }).details
-    ).toEqual({ reason: "readOnly", counter: null, max: null });
-  });
 });
 
 describe("createOpCaller", () => {
@@ -237,22 +209,9 @@ describe("createOpCaller", () => {
 describe("ENGINE_KIT_TEXTS", () => {
   test("should be frozen Turkish sentences with Turkish digit grouping", () => {
     expect(Object.isFrozen(ENGINE_KIT_TEXTS)).toBe(true);
-    expect(ENGINE_KIT_TEXTS.limitReached("ürün", "monthly", 1000)).toBe(
-      "Deneme sürümünde ayda en çok 1.000 ürün kullanılabilir. Sınırsız kullanım için abone olun."
-    );
-    expect(ENGINE_KIT_TEXTS.limitReached("depo", "structure", 2)).toContain(
-      "en çok 2 depo"
-    );
-    expect(ENGINE_KIT_TEXTS.limitReached("fiş", "daily", 50)).toContain(
-      "günde en çok 50 fiş"
-    );
-    expect(ENGINE_KIT_TEXTS.limitReached("x", "total", 1)).toContain(
-      "en çok 1 x"
-    );
     expect(ENGINE_KIT_TEXTS.fieldTooLong(1200)).toBe(
       "En çok 1.200 karakter girin."
     );
-    expect(ENGINE_KIT_TEXTS.importTooMany(3)).toContain("en çok 3 yeni kayıt");
     expect(ENGINE_KIT_TEXTS.undoBulkUpdated(1500)).toBe(
       "1.500 kayıt toplu güncellendi"
     );

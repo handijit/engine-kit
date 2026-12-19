@@ -17,7 +17,6 @@ const PART_ID = /^[a-z][a-z0-9-]{0,62}$/;
 // ORTAK §10: a record's channel is `module.record` (`party.account`); one part alone stays valid.
 const CHANNEL_BASE = /^[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})?$/;
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
-const COUNTER_KEY = /^[a-z][a-z0-9_]{0,62}$/;
 const RESERVED: ReadonlySet<string> = new Set([
   "id",
   "version",
@@ -422,7 +421,7 @@ const checkBonds = (where: string, definition: RecordDefinition): void => {
  * and channel; each field's kind and options (a scale of the data contract, choices without
  * repeats, a search only over text kinds, a default the field accepts);
  * the title, children, unique groups, list columns, default order, filters, import, export,
- * print, bulk actions, permissions and trial counter against the fields; each bond against its
+ * print, bulk actions and permissions against the fields; each bond against its
  * column (`checkBonds`). A declaration that
  * breaks a rule throws `TypeError` naming it, so a typo fails when the engine loads.
  */
@@ -488,11 +487,6 @@ const defineRecord = <const F extends FieldMap>(
     fail(where, "rules is a function");
   if (record.sample !== undefined && typeof record.sample !== "function")
     fail(where, "sample is a function");
-  if (
-    record.trialCounter !== undefined &&
-    !COUNTER_KEY.test(record.trialCounter)
-  )
-    fail(where, "a trial counter is a license limit's key (like urun)");
   checkList(where, record);
   checkBonds(where, record);
   checkActions(where, record);

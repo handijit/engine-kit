@@ -196,10 +196,8 @@ describe("recordSchemas", () => {
     expect(check(schemas.importRequest, request)).toEqual({
       value: { ...request, firstRow: 2 },
     });
-    expect(
-      check(schemas.importRequest, { ...request, firstRow: 1, maxCreates: 0 })
-    ).toEqual({
-      value: { ...request, firstRow: 1, maxCreates: 0 },
+    expect(check(schemas.importRequest, { ...request, firstRow: 1 })).toEqual({
+      value: { ...request, firstRow: 1 },
     });
     for (const [change, field] of [
       [{ fileName: " " }, "fileName"],
@@ -213,7 +211,6 @@ describe("recordSchemas", () => {
       [{ mapping: { code: -1 } }, "mapping.code"],
       [{ mapping: { hasOwnProperty: 0 } }, "mapping.hasOwnProperty"],
       [{ firstRow: 0 }, "firstRow"],
-      [{ maxCreates: -1 }, "maxCreates"],
     ] as const)
       expect(check(schemas.importRequest, { ...request, ...change })).toEqual({
         issues: [field],

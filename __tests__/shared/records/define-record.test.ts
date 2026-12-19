@@ -283,11 +283,6 @@ describe("defineRecord", () => {
     ],
     ["rules", define((r) => (r.rules = [])), /rules is a function/],
     ["sample", define((r) => (r.sample = [])), /sample is a function/],
-    [
-      "a trial counter",
-      define((r) => (r.trialCounter = "Ürün")),
-      /trial counter/,
-    ],
     ["no list", define((r) => (r.list = null)), /needs its list/],
     [
       "no columns",

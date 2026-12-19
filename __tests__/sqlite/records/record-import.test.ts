@@ -297,7 +297,7 @@ describe("record import: commit and undo", () => {
     expect(world.products.importUndo(9999).skipped).toHaveLength(1);
   });
 
-  test("should write nothing of a file with errors or beyond the trial", () => {
+  test("should write nothing of a file with errors", () => {
     const world = openRecordWorld();
     const rows = [
       ["A", "Ayran"],
@@ -313,26 +313,7 @@ describe("record import: commit and undo", () => {
       code: "INVALID",
       report: { errorCount: 1 },
     });
-    const limited = world.products.importCommit({
-      fileName: "u.csv",
-      mapping: { code: 0, name: 1 },
-      rows: [rows[0]!, ["C", "Ceviz"]],
-      maxCreates: 1,
-    });
-    expect(limited).toMatchObject({
-      ok: false,
-      code: "LIMIT_REACHED",
-      details: { maxCreates: 1 },
-      report: { createCount: 2 },
-    });
     expect(world.products.list().total).toBe(0);
-    const within = world.products.importCommit({
-      fileName: "u.csv",
-      mapping: { code: 0, name: 1 },
-      rows: [rows[0]!],
-      maxCreates: 1,
-    });
-    expect(within.ok).toBe(true);
   });
 
   test("should need a batch store to commit, and let a fault through", () => {

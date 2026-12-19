@@ -12,7 +12,6 @@ import {
   createEngineDataHost,
   defineRecordsModule,
   defineSectorModule,
-  ENGINE_KIT_SCHEMA_STEPS,
 } from "../../lib/sqlite";
 import type { EngineWorld } from "../../lib/sqlite";
 import { CATEGORY, PRODUCT } from "../support/records";
@@ -86,7 +85,7 @@ describe("createEngineDataHost", () => {
     expect(manifest).toMatchObject({
       ok: true,
       result: {
-        schemaVersion: ENGINE_KIT_SCHEMA_STEPS.length + 1,
+        schemaVersion: 2,
         counts: { category: 0, product: 1 },
         health: "ok",
       },

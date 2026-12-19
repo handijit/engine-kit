@@ -6,11 +6,8 @@ import {
   checkRecordInput,
   composeSector,
   createOpCaller,
-  createTrialGuard,
   defineRecord,
   defineSector,
-  defineTrialCounters,
-  describeTrialUsage,
   recordImportFields,
 } from "../lib/index";
 import type { RecordDefinition } from "../lib/index";
@@ -106,35 +103,6 @@ describe("1.0.0", () => {
         list: { ...base.list, columns: [{ field: "toString" }] },
       } as RecordDefinition)
     ).toThrow('a list column names no field "toString"');
-  });
-
-  test("the trial's usage and guard read a counter or a channel named like an Object member from Object", async () => {
-    const counters = defineTrialCounters([
-      { key: "constructor", label: "kayıt", window: "total" },
-    ]);
-    expect(
-      describeTrialUsage({ counters, usage: {}, limits: { constructor: 5 } })
-    ).toEqual([
-      {
-        key: "constructor",
-        label: "kayıt",
-        window: "total",
-        used: 0,
-        max: 5,
-        remaining: 5,
-        isReached: false,
-      },
-    ]);
-    const guard = createTrialGuard({
-      counters,
-      license: { isEntitled: () => true, check: () => ({ isAllowed: true }) },
-      writes: ["constructor"],
-      usage: async () => ({}),
-    });
-    await expect(guard.check("constructor", {})).resolves.toEqual({ ok: true });
-    await expect(guard.usage()).rejects.toThrow(
-      'createTrialGuard: usage answered undefined for "constructor"'
-    );
   });
 
   test("createOpCaller took Object's member for the operation of a channel named like one", () => {

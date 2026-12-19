@@ -7,12 +7,9 @@ import type {
   Sector,
   SectorSettingsGroup,
 } from "../../types/sector";
-import type { TrialCountDeclaration, TrialCounters } from "../../types/trial";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
-import { isAddonId } from "../helpers/addon-id.helper";
 import { own } from "../helpers/own.helper";
-import { composeWith } from "../trial/compose-trial-counters";
 
 /** What the engine brings to the composition. */
 type EngineShell<
@@ -35,8 +32,6 @@ type EngineShell<
   readonly maxSections?: number;
   /** The "Sektör" group's id (default `sektor`) and the engine group it goes before (default: last). */
   readonly sectorGroup?: { readonly id?: string; readonly before?: string };
-  /** The engine's trial counters (`defineTrialCounters`); a sector adds to these only. */
-  readonly trialCounters?: TrialCounters;
 };
 
 /** Options of `composeSector`. */
@@ -50,12 +45,6 @@ type ComposeSectorOptions<
   readonly sector?: Sector<Component, Points>;
   /** Replaces any of the package's sentences (`sectorGroup`, `sectorSettings`). */
   readonly texts?: Partial<EngineKitTexts>;
-  /**
-   * Whether the license has an add-on (`@handijitcom/subscription` answers it): a registration
-   * item tagged with that add-on is attached only when this says `true` (data contract §13).
-   * None: no add-on item is attached.
-   */
-  readonly isAddonEnabled?: (addon: string) => boolean;
 };
 
 /** A program: its engine with its sector package. */
@@ -64,19 +53,12 @@ type ComposedSector<Item extends NavItemLike, Component, Points> = {
   readonly groups: readonly NavGroupLike<Item>[];
   /** The sector's sections with their screens (the tabs). */
   readonly sections: readonly ResolvedSection<Component>[];
-  /**
-   * Every registration point with the engine's items, then the sector's; an add-on's item only
-   * when `isAddonEnabled` has it.
-   */
+  /** Every registration point with the engine's items, then the sector's. */
   readonly points: Points;
   /** The sector's settings group; null when it adds none. */
   readonly settings: SectorSettingsGroup | null;
   /** A word of the engine as the sector says it; an unknown key throws `TypeError`. */
   readonly term: (key: string) => string;
-  /** The engine's trial counters, then the sector's: main's guard and Settings use these. */
-  readonly trialCounters: TrialCounters;
-  /** The counts of the sector's counters the data process counts (`createTrialUsage`). */
-  readonly trialCounts: readonly TrialCountDeclaration[];
 };
 
 const fail = (message: string): never => {
@@ -85,8 +67,7 @@ const fail = (message: string): never => {
 
 const mergePoints = <Points extends RegistrationPoints>(
   engine: Points | undefined,
-  sector: Readonly<Record<string, readonly RegistrationItem[] | undefined>>,
-  isAttached: (item: RegistrationItem) => boolean
+  sector: Readonly<Record<string, readonly RegistrationItem[] | undefined>>
 ): Points => {
   const offered: RegistrationPoints = engine ?? {};
   for (const point of Object.keys(sector)) {
@@ -104,8 +85,7 @@ const mergePoints = <Points extends RegistrationPoints>(
       }
       seen.add(item.id);
     }
-    // Every item is checked above, attached or not, so a typo fails whatever the license.
-    merged[point] = Object.freeze(all.filter(isAttached));
+    merged[point] = Object.freeze(all);
   }
   return Object.freeze(merged) as Points;
 };
@@ -113,9 +93,8 @@ const mergePoints = <Points extends RegistrationPoints>(
 /**
  * A program out of its engine and its sector package: the sidebar with the engine's sections
  * the sector hides left out and those it renames relabelled, and the sector's sections in one
- * "Sektör" group (stok G2); the registration points with both sides' items, an add-on's only
- * when the license has it; the sector's settings group; the terms; the trial counters with the
- * sector's added. Everything the sector names must exist on the engine's side, so a typo fails
+ * "Sektör" group (stok G2); the registration points with both sides' items; the sector's
+ * settings group; the terms. Everything the sector names must exist on the engine's side, so a typo fails
  * here, at start-up, not as a missing screen.
  */
 const composeSector = <
@@ -126,7 +105,6 @@ const composeSector = <
   engine,
   sector,
   texts,
-  isAddonEnabled,
 }: ComposeSectorOptions<Item, Component, Points>): ComposedSector<
   Item,
   Component,
@@ -136,25 +114,6 @@ const composeSector = <
   if (typeof engine.sectorItem !== "function") {
     fail("the engine's sectorItem must be a function");
   }
-  if (isAddonEnabled !== undefined && typeof isAddonEnabled !== "function") {
-    fail("isAddonEnabled must be a function");
-  }
-  // One answer per add-on, asked once: the license does not change within a composition.
-  const enabled = new Map<string, boolean>();
-  const isAttached = ({ addon }: RegistrationItem): boolean => {
-    if (addon === undefined) return true;
-    if (!isAddonId(addon)) {
-      fail(
-        `an add-on id is lower-case letters, digits and - (like "e-fatura"), received ${JSON.stringify(addon)}`
-      );
-    }
-    let isOn = enabled.get(addon);
-    if (isOn === undefined) {
-      isOn = isAddonEnabled?.(addon) === true;
-      enabled.set(addon, isOn);
-    }
-    return isOn;
-  };
   const coreIds = new Set(
     engine.groups.flatMap((group) => group.items.map((item) => item.id))
   );
@@ -226,19 +185,10 @@ const composeSector = <
   };
 
   const settings = sector?.settings ?? [];
-  const trial = composeWith(
-    {
-      ...(engine.trialCounters === undefined
-        ? {}
-        : { counters: engine.trialCounters }),
-      ...(sector === undefined ? {} : { sector }),
-    },
-    fail
-  );
   return Object.freeze({
     groups: Object.freeze(groups),
     sections,
-    points: mergePoints(engine.points, sector?.points ?? {}, isAttached),
+    points: mergePoints(engine.points, sector?.points ?? {}),
     settings:
       settings.length === 0
         ? null
@@ -248,8 +198,6 @@ const composeSector = <
             items: settings,
           }),
     term,
-    trialCounters: trial.counters,
-    trialCounts: trial.counts,
   });
 };
 

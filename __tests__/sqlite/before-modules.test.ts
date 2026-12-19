@@ -111,7 +111,6 @@ const l0 =
   (db: SqlConnection) => {
     seen.at = {
       data: hasTable(db, "data_legacy_map"),
-      enginekit: hasTable(db, "enginekit_schema"),
       print: hasTable(db, "print_schema"),
       product: hasTable(db, "product_schema"),
     };
@@ -137,7 +136,7 @@ const l0 =
   };
 
 describe("migrateModules' beforeModules (the L0 phase)", () => {
-  test("should run after data's and this package's tables and before every module, in one transaction", () => {
+  test("should run after data's tables and before every module, in one transaction", () => {
     const db = v21File();
     const seen: { report?: SetAsideReport; at?: Record<string, boolean> } = {};
     const report = migrateModules(db, [STOCK, PRODUCT, PRINT], {
@@ -146,13 +145,11 @@ describe("migrateModules' beforeModules (the L0 phase)", () => {
 
     expect(seen.at).toEqual({
       data: true,
-      enginekit: true,
       print: false,
       product: false,
     });
     expect(report.map((step) => step.name)).toEqual([
       "data",
-      "enginekit",
       "print",
       "product",
       "stock",

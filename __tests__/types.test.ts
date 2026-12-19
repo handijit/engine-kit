@@ -12,7 +12,6 @@ import {
 } from "../lib/index";
 import type {
   ChannelMap,
-  ComposeSectorOptions,
   EngineErrorCode,
   OpInput,
   OpResult,
@@ -113,8 +112,6 @@ describe("type surface", () => {
       | "CONFLICT"
       | "WRONG_STATUS"
       | "FORBIDDEN"
-      | "NOT_ENTITLED"
-      | "LIMIT_REACHED"
       | "ENGINE_MODULE_OFF"
     >();
     expectTypeOf<EngineError["code"]>().toEqualTypeOf<EngineErrorCode>();
@@ -133,24 +130,15 @@ describe("type surface", () => {
     );
   });
 
-  test("should take an add-on id on a registration item and the license's predicate on the composition", () => {
-    expectTypeOf<RegistrationItem["addon"]>().toEqualTypeOf<
-      string | undefined
-    >();
-    expectTypeOf<
-      ComposeSectorOptions<
-        { id: string; label: string },
-        unknown,
-        { reports: readonly RegistrationItem[] }
-      >["isAddonEnabled"]
-    >().toEqualTypeOf<((addon: string) => boolean) | undefined>();
+  test("should type a composition's registration points by the engine's", () => {
+    expectTypeOf<keyof RegistrationItem>().toEqualTypeOf<"id">();
     const sector = defineSector<
       string,
       { reports: readonly RegistrationItem[] }
     >({
       id: "lastik",
       label: "Lastikçi",
-      points: { reports: [{ id: "otel", addon: "e-fatura" }] },
+      points: { reports: [{ id: "otel" }] },
     });
     const composed = composeSector({
       engine: {
@@ -159,7 +147,6 @@ describe("type surface", () => {
         points: { reports: [] },
       },
       sector,
-      isAddonEnabled: () => true,
     });
     expectTypeOf(composed.points.reports).toEqualTypeOf<
       readonly RegistrationItem[]

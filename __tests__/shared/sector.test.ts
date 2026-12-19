@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import {
   checkSectorSettings,
@@ -78,10 +78,7 @@ const LASTIK: SectorSpec<string, Points> = {
   hide: ["kasa"],
   rename: { stok: "Depo" },
   points: {
-    reports: [
-      { id: "otel-doluluk" },
-      { id: "efatura-ozet", addon: "e-fatura" },
-    ],
+    reports: [{ id: "otel-doluluk" }, { id: "efatura-ozet" }],
   },
 };
 
@@ -103,7 +100,7 @@ const engine = (overrides: Record<string, unknown> = {}) => ({
     label: section.label,
   }),
   points: {
-    reports: [{ id: "satis-ozet" }, { id: "sms-raporu", addon: "sms" }],
+    reports: [{ id: "satis-ozet" }, { id: "sms-raporu" }],
     tourStops: [{ id: "giris" }],
   } satisfies Points,
   terms: { product: "Ürün", customer: "Müşteri" },
@@ -123,10 +120,7 @@ describe("defineSector", () => {
       ["saklama", ["lastik-oteli"]],
       ["ebat", ["ebat-listesi"]],
     ]);
-    expect(sector.points.reports?.[1]).toEqual({
-      id: "efatura-ozet",
-      addon: "e-fatura",
-    });
+    expect(sector.points.reports?.[1]).toEqual({ id: "efatura-ozet" });
     expect(Object.isFrozen(sector)).toBe(true);
     expect(Object.isFrozen(sector.points)).toBe(true);
     expect(Object.isFrozen(sector.screens[0])).toBe(true);
@@ -156,7 +150,6 @@ describe("defineSector", () => {
       hide: [],
       rename: {},
       points: {},
-      trialCounters: [],
     });
   });
 
@@ -376,11 +369,6 @@ describe("defineSector", () => {
       { ...base, points: { reports: [{ id: "a" }, { id: "a" }] } },
       /receives "a" twice/,
     ],
-    [
-      "an add-on id",
-      { ...base, points: { reports: [{ id: "a", addon: "E-Fatura" }] } },
-      /names the add-on "E-Fatura"; an add-on id is lower-case letters, digits and -/,
-    ],
   ])("should refuse %s", (_name, spec, message) => {
     expect(() => defineSector(spec as SectorSpec)).toThrow(message);
     expect(() => defineSector(spec as SectorSpec)).toThrow(TypeError);
@@ -439,7 +427,6 @@ describe("composeSector", () => {
       settings: null,
       points: {},
     });
-    expect(composed.trialCounters.list).toEqual([]);
     const sector = defineSector({
       ...LASTIK,
       settings: [],
@@ -457,68 +444,22 @@ describe("composeSector", () => {
     expect(placed.settings).toBeNull();
   });
 
-  test("should attach an add-on's registration items only when the license has the add-on", () => {
+  test("should list the engine's registration items, then the sector's", () => {
     const sector = defineSector(LASTIK);
-    const ids = (points: Points) => [
+    const { points } = composeSector({ engine: engine(), sector });
+    expect([
       points.reports.map((item) => item.id),
       points.tourStops.map((item) => item.id),
-    ];
-    // No predicate: no add-on item is attached, the rest are.
-    expect(ids(composeSector({ engine: engine(), sector }).points)).toEqual([
-      ["satis-ozet", "otel-doluluk"],
+    ]).toEqual([
+      ["satis-ozet", "sms-raporu", "otel-doluluk", "efatura-ozet"],
       ["giris"],
     ]);
-    const isAddonEnabled = vi.fn((addon: string) => addon === "e-fatura");
-    expect(
-      ids(composeSector({ engine: engine(), sector, isAddonEnabled }).points)
-    ).toEqual([["satis-ozet", "otel-doluluk", "efatura-ozet"], ["giris"]]);
-    // Asked once per add-on, whatever the number of its items.
-    expect(isAddonEnabled.mock.calls).toEqual([["sms"], ["e-fatura"]]);
-    // Only a strict `true` attaches an item.
-    expect(
-      ids(
-        composeSector({
-          engine: engine(),
-          sector,
-          isAddonEnabled: () => 1 as never,
-        }).points
-      )[0]
-    ).toEqual(["satis-ozet", "otel-doluluk"]);
-    expect(
-      ids(
-        composeSector({ engine: engine(), sector, isAddonEnabled: () => true })
-          .points
-      )[0]
-    ).toEqual(["satis-ozet", "sms-raporu", "otel-doluluk", "efatura-ozet"]);
-  });
-
-  test("should check every item, attached or not, so a typo fails whatever the license", () => {
     const twice = engine({
-      points: {
-        reports: [{ id: "a" }, { id: "a", addon: "sms" }],
-        tourStops: [],
-      },
+      points: { reports: [{ id: "a" }, { id: "a" }], tourStops: [] },
     });
     expect(() => composeSector({ engine: twice })).toThrow(
       '"a" is registered twice at the point "reports"'
     );
-    const badAddon = engine({
-      points: { reports: [{ id: "a", addon: "SMS" }], tourStops: [] },
-    });
-    expect(() =>
-      composeSector({ engine: badAddon, isAddonEnabled: () => true })
-    ).toThrow(
-      'composeSector: an add-on id is lower-case letters, digits and - (like "e-fatura"), received "SMS"'
-    );
-    expect(() =>
-      composeSector({ engine: engine(), isAddonEnabled: "sms" as never })
-    ).toThrow("composeSector: isAddonEnabled must be a function");
-    const failing = () => {
-      throw new Error("license unreadable");
-    };
-    expect(() =>
-      composeSector({ engine: engine(), isAddonEnabled: failing })
-    ).toThrow("license unreadable");
   });
 
   test.each([
