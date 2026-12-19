@@ -3,7 +3,7 @@
  * `get` the company this file is (or null), `ensure` sets a new file up as the company the
  * registry gave it (app-kit's `startProgram` calls it before the first window), `save` changes
  * its details from Ayarlar > Firma (checked; a write); `logo` and `saveLogo` read and set the
- * logo printouts carry (1.10, the owner, 16 Dec 2026; shown on printouts only).
+ * logo printouts carry (1.10; shown on printouts only).
  */
 const COMPANY_CHANNELS = Object.freeze({
   get: "core.company.get",

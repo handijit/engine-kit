@@ -681,7 +681,7 @@ types; a consumer has Node's types (`"types": ["node"]`).
 
 ## Migrating to 2.0.0
 
-2.0.0 removes the trial and the add-ons (the license-key model, D43: a program is either
+2.0.0 removes the trial and the add-ons (the license-key model, ORTAK §11: a program is either
 licensed and writable or read-only, and every feature ships to everyone):
 
 | 1.x                                                                                                                                                                                                  | 2.0.0                                                                                                          |
@@ -702,7 +702,7 @@ scope, with the same entries, exports and signatures and these differences:
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@handijit/engine-kit`, `/sqlite`, `/testing`                                                         | `@handijitcom/engine-kit`, `/sqlite`, `/testing`                                                                                                                                                 |
 | Peers `@handijit/data` ^0.9, `@handijit/decimal` ^0.1.1, `@handijit/tr` ^1.3                          | `@handijitcom/data` ^2.0.0, `@handijitcom/date` ^1.0.0, `@handijitcom/decimal` ^1.0.0, `@handijitcom/tr` ^1.1.0                                                                                  |
-| `FieldDef.sensitive` (an encrypted field)                                                             | Removed: no field is encrypted (owner's decision D32); every value is stored as it is                                                                                                            |
+| `FieldDef.sensitive` (an encrypted field)                                                             | Removed: no field is encrypted (ORTAK §9); every value is stored as it is                                                                                                                        |
 | A `<field>_sort` column from `turkishSortKey`                                                         | From `sortKeyTr`, which follows `compareTr`: texts of letters and digits sort as before; a text with spaces, punctuation or marks may sort elsewhere. Rebuild stored sort keys after the upgrade |
 | A date cell `01/12/2026` in an import was refused                                                     | Read as 1 December 2026 (`parseDateTr` takes `/` as well as `.`)                                                                                                                                 |
 | `RegistrationItem` `{ id }`                                                                           | `{ id, addon? }`; `composeSector` takes `isAddonEnabled`                                                                                                                                         |

@@ -164,7 +164,7 @@ describe("the company's operations", () => {
     named.host.close();
   });
 
-  // 1.10 (the owner, 16 Dec 2026): Ayarlar › Firma's logo, shown on printouts only.
+  // 1.10: Ayarlar › Firma's logo, shown on printouts only.
   test("should keep, give and remove the logo printouts carry, and refuse what is no image", () => {
     const { host, op, reply } = open();
     const png = `data:image/png;base64,${Buffer.from([
