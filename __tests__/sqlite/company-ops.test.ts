@@ -3,11 +3,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { newId } from "@handijitcom/data";
+import { initCompany, readCompany } from "@handijitcom/data/sqlite";
 import type { DataReply, DataRequest } from "@handijitcom/data";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { COMPANY_CHANNELS } from "../../lib/index";
-import { createEngineDataHost, defineRecordsModule } from "../../lib/sqlite";
+import {
+  COMPANY_CHANNELS,
+  ENGINE_KIT_TEXTS,
+  EngineError,
+} from "../../lib/index";
+import {
+  companyLetterhead,
+  createEngineDataHost,
+  defineRecordsModule,
+} from "../../lib/sqlite";
+import { companyOps } from "../../lib/sqlite/company-ops";
+import { openOperationWorld } from "../support/operations";
 import { CATEGORY, PRODUCT } from "../support/records";
 
 const ENGINE = { name: "demo", prefix: "demo_" } as const;
@@ -162,6 +173,97 @@ describe("the company's operations", () => {
       name: "Kaya",
     });
     named.host.close();
+  });
+
+  test("should keep the address's parts and the owner's names, the phone as it is read", () => {
+    const { host, op, reply } = open();
+    expect(
+      op(COMPANY_CHANNELS.save, {
+        name: "Usta Oto",
+        district: "Kadıköy",
+        city: "İstanbul",
+        postal_code: "34710",
+        first_name: "Ali",
+        last_name: "Usta",
+        phone: "02124445566",
+        tax_number: "123 456 7890",
+      })
+    ).toMatchObject({
+      district: "Kadıköy",
+      city: "İstanbul",
+      postal_code: "34710",
+      first_name: "Ali",
+      last_name: "Usta",
+      phone: "0212 444 55 66",
+      tax_number: "1234567890",
+      version: 1,
+    });
+    // One that is not a Turkish number stays as typed; a save without the phone keeps it.
+    expect(op(COMPANY_CHANNELS.save, { phone: " 444 1 234 " })).toMatchObject({
+      phone: "444 1 234",
+    });
+    expect(op(COMPANY_CHANNELS.save, { name: "Usta 2" })).toMatchObject({
+      phone: "444 1 234",
+    });
+    expect(op(COMPANY_CHANNELS.save, { phone: "" })).toMatchObject({
+      phone: null,
+    });
+    expect(
+      op(COMPANY_CHANNELS.save, { tax_number: "10000000146" })
+    ).toMatchObject({ tax_number: "10000000146" });
+    for (const tax_number of ["12", "1234567891", "10000000147"])
+      expect(reply(COMPANY_CHANNELS.save, { tax_number })).toMatchObject({
+        ok: false,
+        error: { code: "INVALID", fields: [{ field: "tax_number" }] },
+      });
+    host.close();
+  });
+
+  test("should not judge again a tax number the file already keeps", () => {
+    const { data } = openOperationWorld();
+    const company = initCompany(data, {
+      id: REGISTRY_ID,
+      name: "Eski",
+      tax_number: "111",
+    });
+    const save = companyOps(data, ENGINE_KIT_TEXTS, (_label, work) => work())[
+      COMPANY_CHANNELS.save
+    ];
+    expect(
+      save?.({ version: company.version, tax_number: "111", city: "Van" })
+    ).toMatchObject({ tax_number: "111", city: "Van" });
+    expect(() => save?.({ tax_number: "112" })).toThrow(EngineError);
+  });
+
+  test("should take a change of the details back as one step", () => {
+    const { data, undo } = openOperationWorld();
+    initCompany(data, { id: REGISTRY_ID, name: "Demir" });
+    const ops = companyOps(data, ENGINE_KIT_TEXTS, undo.track);
+    ops[COMPANY_CHANNELS.save]?.({ name: "Kaya", city: "Van" });
+    expect(undo.undo()?.label).toBe("Firma bilgileri değiştirildi");
+    expect(readCompany(data)).toMatchObject({ name: "Demir", city: null });
+  });
+
+  test("should give a printout the company's letterhead", () => {
+    const { data } = openOperationWorld();
+    expect(companyLetterhead(data)).toEqual({});
+    const company = initCompany(data, {
+      id: REGISTRY_ID,
+      name: "Demir",
+      legal_name: "",
+      address: "Moda Cad. 5",
+      phone: "05321234567",
+    });
+    expect(companyLetterhead(data)).toEqual({
+      name: company.name,
+      legalName: null,
+      address: "Moda Cad. 5",
+      taxOffice: null,
+      taxNumber: null,
+      phone: "0532 123 45 67",
+      email: null,
+      logo: null,
+    });
   });
 
   // 1.10: Ayarlar › Firma's logo, shown on printouts only.

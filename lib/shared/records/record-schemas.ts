@@ -1,7 +1,7 @@
 import { isCalendarDate, isId } from "@handijitcom/data";
 import type { FieldIssue } from "@handijitcom/data";
 
-import type { StandardResult, StandardSchema } from "../../types/ops";
+import type { StandardSchema } from "../../types/ops";
 import type {
   FieldDef,
   FieldMap,
@@ -16,6 +16,7 @@ import type {
   RecordVersion,
   RowInput,
 } from "../../types/records";
+import { inputSchema } from "../ops/input-schema";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import { sortFields } from "./record-columns";
@@ -51,28 +52,6 @@ type RecordSchemas<F extends FieldMap = FieldMap> = {
   readonly batchId: StandardSchema<unknown, number>;
   readonly print: StandardSchema<unknown, RecordPrintRequest>;
 };
-
-/** A schema over a check that answers the value or the issues. */
-const schemaOf = <Output>(
-  check: (
-    value: unknown
-  ) => { value: Output } | { issues: readonly FieldIssue[] }
-): StandardSchema<unknown, Output> => ({
-  "~standard": {
-    version: 1,
-    vendor: "handijit-engine-kit",
-    validate: (value: unknown): StandardResult<Output> => {
-      const result = check(value);
-      if ("value" in result) return { value: result.value };
-      return {
-        issues: result.issues.map(({ field, message }) => ({
-          message,
-          path: field === "" ? [] : field.split("."),
-        })),
-      };
-    },
-  },
-});
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -272,7 +251,7 @@ const recordSchemas = <F extends FieldMap>(
   const invalid = (field = "") => ({
     issues: [{ field, message: sentences.invalidInput }],
   });
-  const input = schemaOf<RowInput<F>>((value) => {
+  const input = inputSchema<RowInput<F>>((value) => {
     const checked = checkRecordInput(record, value, { texts });
     if (checked.issues.length > 0) return { issues: checked.issues };
     return {
@@ -284,18 +263,18 @@ const recordSchemas = <F extends FieldMap>(
       } as RowInput<F>,
     };
   });
-  const query = schemaOf<RecordQuery>((value) => {
+  const query = inputSchema<RecordQuery>((value) => {
     const checked = checkRecordQuery(record, value, texts);
     return "issues" in checked ? checked : { value: checked.query };
   });
-  const id = schemaOf<string>((value) =>
+  const id = inputSchema<string>((value) =>
     typeof value === "string" && isId(value) ? { value } : invalid()
   );
-  const version = schemaOf<RecordVersion>((value) => {
+  const version = inputSchema<RecordVersion>((value) => {
     const checked = checkVersion(value, "", sentences);
     return "field" in checked ? { issues: [checked] } : { value: checked };
   });
-  const bulkUpdate = schemaOf<RecordBulkUpdate<F>>((value) => {
+  const bulkUpdate = inputSchema<RecordBulkUpdate<F>>((value) => {
     if (!isObject(value)) return invalid();
     const items = checkItems(value.items, sentences);
     if (isIssueList(items)) return { issues: items };
@@ -321,7 +300,7 @@ const recordSchemas = <F extends FieldMap>(
       value: { items, patch: patch.values } as unknown as RecordBulkUpdate<F>,
     };
   });
-  const bulkRemove = schemaOf<{ readonly items: readonly RecordVersion[] }>(
+  const bulkRemove = inputSchema<{ readonly items: readonly RecordVersion[] }>(
     (value) => {
       if (!isObject(value)) return invalid();
       const items = checkItems(value.items, sentences);
@@ -332,7 +311,7 @@ const recordSchemas = <F extends FieldMap>(
     record.import !== undefined &&
     record.import !== false &&
     record.import.duplicates !== undefined;
-  const importRequest = schemaOf<RecordImportRequest>((value) => {
+  const importRequest = inputSchema<RecordImportRequest>((value) => {
     if (!isObject(value)) return invalid();
     const { fileName, rows, mapping, firstRow = 2, choices } = value;
     if (typeof fileName !== "string" || fileName.trim() === "")
@@ -369,10 +348,10 @@ const recordSchemas = <F extends FieldMap>(
       },
     };
   });
-  const batchId = schemaOf<number>((value) =>
+  const batchId = inputSchema<number>((value) =>
     isWhole(value, 1) ? { value: value as number } : invalid()
   );
-  const print = schemaOf<RecordPrintRequest>((value) => {
+  const print = inputSchema<RecordPrintRequest>((value) => {
     if (!isObject(value)) return invalid();
     if (value.kind === "list") {
       if (value.query === undefined) return { value: { kind: "list" } };
@@ -411,7 +390,7 @@ const recordSchemas = <F extends FieldMap>(
 
 /** A schema that takes any answer as it is: an operation's output, typed for the caller. */
 const answerSchema = <Output>(): StandardSchema<unknown, Output> =>
-  schemaOf<Output>((value) => ({ value: value as Output }));
+  inputSchema<Output>((value) => ({ value: value as Output }));
 
 export type { CheckedQuery, RecordSchemas };
 export { answerSchema, checkRecordQuery, recordSchemas };

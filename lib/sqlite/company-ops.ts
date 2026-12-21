@@ -7,8 +7,13 @@ import {
   writeCompanyLogo,
 } from "@handijitcom/data/sqlite";
 import type { CompanyRow, DataContext } from "@handijitcom/data/sqlite";
-import { COMPANY_CHANNELS, EngineError } from "@handijitcom/engine-kit";
+import {
+  COMPANY_CHANNELS,
+  EngineError,
+  readablePhone,
+} from "@handijitcom/engine-kit";
 import type { EngineKitTexts } from "@handijitcom/engine-kit";
+import { isTckn, isVkn } from "@handijitcom/tr";
 
 /** The details Ayarlar > Firma edits and the longest each may be. */
 const LIMITS = {
@@ -17,6 +22,11 @@ const LIMITS = {
   tax_office: 100,
   tax_number: 20,
   address: 500,
+  district: 100,
+  city: 100,
+  postal_code: 20,
+  first_name: 100,
+  last_name: 100,
   phone: 30,
   email: 200,
 } as const;
@@ -33,11 +43,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * Reads Ayarlar > Firma's input: each detail a text (trimmed; empty is cleared) or null, the name
- * never empty, at most its length, an e-mail address that looks like one, `version` a whole
- * number. Every refused field is named (`INVALID` with `fields`).
+ * never empty, at most its length, an e-mail address that looks like one, a tax number that is a
+ * VKN or a T.C. number (one the file already keeps is not judged again), a phone kept as people
+ * read it, `version` a whole number. Every refused field is named (`INVALID` with `fields`).
  */
 const readDetails = (
   input: unknown,
+  company: CompanyRow | null,
   texts: EngineKitTexts
 ): { version?: number; patch: Partial<Record<Detail, string | null>> } => {
   const given = isRecord(input) ? input : {};
@@ -73,7 +85,22 @@ const readDetails = (
       fields.push({ field: key, message: texts.fieldKind("e-posta adresi") });
       continue;
     }
-    patch[detail] = text === "" ? null : text;
+    if (detail === "tax_number" && text !== "") {
+      const digits = text.replace(/\s/gu, "");
+      if (text !== company?.tax_number && !isVkn(digits) && !isTckn(digits)) {
+        fields.push({
+          field: key,
+          message: texts.fieldKind(
+            "geçerli bir vergi ya da T.C. kimlik numarası"
+          ),
+        });
+        continue;
+      }
+      patch[detail] = digits;
+      continue;
+    }
+    patch[detail] =
+      detail === "phone" ? readablePhone(text) : text === "" ? null : text;
   }
   if (!isRecord(input))
     fields.push({ field: "name", message: texts.fieldRequired });
@@ -96,6 +123,43 @@ const companyLogoUrl = (data: DataContext): string | null => {
     : `data:${logo.mime};base64,${Buffer.from(logo.bytes).toString("base64")}`;
 };
 
+/** The company as a printout heads with it (`companyLetterhead`); a structure, no theme's type. */
+type CompanyLetterhead = {
+  readonly name?: string;
+  readonly legalName?: string | null;
+  readonly address?: string | null;
+  readonly taxOffice?: string | null;
+  readonly taxNumber?: string | null;
+  readonly phone?: string | null;
+  readonly email?: string | null;
+  /** The logo as a `data:` URL (`companyLogoUrl`). */
+  readonly logo?: string | null;
+};
+
+const textOrNull = (value: string | null): string | null =>
+  value === null || value === "" ? null : value;
+
+/**
+ * The company's identity as every printout heads with it (ORTAK §15), in the shape of
+ * `@handijitcom/document-theme`'s `DocumentCompany`. A file not set up as a company yet gives
+ * none of it: the document then names `company.name` as missing.
+ */
+const companyLetterhead = (data: DataContext): CompanyLetterhead => {
+  const company = readCompany(data);
+  return company === null
+    ? {}
+    : {
+        name: company.name,
+        legalName: textOrNull(company.legal_name),
+        address: textOrNull(company.address),
+        taxOffice: textOrNull(company.tax_office),
+        taxNumber: textOrNull(company.tax_number),
+        phone: readablePhone(company.phone),
+        email: textOrNull(company.email),
+        logo: companyLogoUrl(data),
+      };
+};
+
 /** Reads `{ logo }`: a base64 data URL of an image, or null to remove it. */
 const readLogo = (input: unknown, texts: EngineKitTexts): Uint8Array | null => {
   const logo = isRecord(input) ? input["logo"] : undefined;
@@ -112,11 +176,12 @@ const readLogo = (input: unknown, texts: EngineKitTexts): Uint8Array | null => {
  * The company's operations of every engine's data process (`COMPANY_CHANNELS`): `get` the row
  * or null; `ensure` sets a file with no company up as the registry's (its id and name), and
  * answers the company either way; `save` checks Ayarlar > Firma's details and changes them under
- * the optimistic lock, setting the file up first when it has no company yet.
+ * the optimistic lock as one undo step, setting the file up first when it has no company yet.
  */
 const companyOps = (
   data: DataContext,
-  texts: EngineKitTexts
+  texts: EngineKitTexts,
+  track: <T>(label: string, work: () => T) => T
 ): Readonly<
   Record<string, (input?: unknown) => CompanyRow | string | null>
 > => ({
@@ -136,15 +201,17 @@ const companyOps = (
     return initCompany(data, { id, name });
   },
   [COMPANY_CHANNELS.save]: (input) => {
-    const { version, patch } = readDetails(input, texts);
     const company = readCompany(data);
-    if (company === null)
-      return initCompany(data, {
-        id: newId(),
-        ...patch,
-        name: patch.name ?? DEFAULT_NAME,
-      } as never);
-    return updateCompany(data, version ?? company.version, patch as never);
+    const { version, patch } = readDetails(input, company, texts);
+    return track(texts.companyChanged, () =>
+      company === null
+        ? initCompany(data, {
+            id: newId(),
+            ...patch,
+            name: patch.name ?? DEFAULT_NAME,
+          } as never)
+        : updateCompany(data, version ?? company.version, patch as never)
+    );
   },
   [COMPANY_CHANNELS.logo]: () => companyLogoUrl(data),
   [COMPANY_CHANNELS.saveLogo]: (input) => {
@@ -156,4 +223,5 @@ const companyOps = (
   },
 });
 
-export { companyLogoUrl, companyOps };
+export type { CompanyLetterhead };
+export { companyLetterhead, companyLogoUrl, companyOps };

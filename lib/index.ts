@@ -5,7 +5,12 @@ import type {
   CompanyDetails,
   CompanyEnsureInput,
 } from "./shared/company/company-channels";
-import { EngineError, isEngineError } from "./shared/errors/engine-error";
+import { readablePhone } from "./shared/company/readable-phone";
+import {
+  ENGINE_ERROR_CODES,
+  EngineError,
+  isEngineError,
+} from "./shared/errors/engine-error";
 import type { EngineErrorCode } from "./shared/errors/engine-error";
 import { createEventBus } from "./shared/events/create-event-bus";
 import type { EventBusOptions } from "./shared/events/create-event-bus";
@@ -20,6 +25,36 @@ import {
 import type { AnswerOptions, Refusal } from "./shared/ops/answers";
 import { createOpCaller } from "./shared/ops/create-op-caller";
 import type { OpCaller, OpCallerOptions } from "./shared/ops/create-op-caller";
+import { engineChannels } from "./shared/ops/engine-channels";
+import type {
+  ChannelAccess,
+  EngineChannels,
+  EngineChannelsSpec,
+} from "./shared/ops/engine-channels";
+import { inputSchema, parseInput } from "./shared/ops/input-schema";
+import type { ParseInputOptions } from "./shared/ops/input-schema";
+import {
+  ENGINE_KIT_INTERNAL_CHANNELS,
+  ENGINE_KIT_OPERATIONS,
+  FIRST_RUN_CHANNELS,
+  SAMPLE_CHANNELS,
+  SEARCH_CHANNELS,
+  SETTINGS_CHANNELS,
+  TRANSFER_CHANNELS,
+} from "./shared/ops/shell-channels";
+import { checkProfile } from "./shared/program/check-profile";
+import type {
+  CheckProfileOptions,
+  ProgramProfile,
+} from "./shared/program/check-profile";
+import { createTerms } from "./shared/program/create-terms";
+import type {
+  CreateTermsOptions,
+  EngineTerms,
+  TermWords,
+} from "./shared/program/create-terms";
+import { localizeTexts } from "./shared/texts/localize-texts";
+import type { SearchHit } from "./types/shell";
 import { defineRecord } from "./shared/records/define-record";
 import { exportKind, readCell, writeCell } from "./shared/records/record-cells";
 import type {
@@ -177,6 +212,21 @@ import type {
   SectorSpec,
 } from "./types/sector";
 export {
+  ENGINE_ERROR_CODES,
+  ENGINE_KIT_INTERNAL_CHANNELS,
+  ENGINE_KIT_OPERATIONS,
+  FIRST_RUN_CHANNELS,
+  SAMPLE_CHANNELS,
+  SEARCH_CHANNELS,
+  SETTINGS_CHANNELS,
+  TRANSFER_CHANNELS,
+  checkProfile,
+  createTerms,
+  engineChannels,
+  inputSchema,
+  localizeTexts,
+  parseInput,
+  readablePhone,
   answered,
   checkRecordInput,
   checkRecordQuery,
@@ -218,6 +268,16 @@ export {
   writeCell,
 };
 export type {
+  ChannelAccess,
+  CheckProfileOptions,
+  CreateTermsOptions,
+  EngineChannels,
+  EngineChannelsSpec,
+  EngineTerms,
+  ParseInputOptions,
+  ProgramProfile,
+  SearchHit,
+  TermWords,
   AnswerOptions,
   CellResult,
   ChannelMap,

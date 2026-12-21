@@ -6,6 +6,45 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-22
+
+The shell every engine shares: the operations, checks and helpers each engine wrote for itself.
+Nothing is removed; the engine gives the table, the words, the queries and the channel names.
+
+### Added
+
+- `/sqlite` `operationTable`, `operation`: a module's hand-written operations over any Standard
+  Schema, with the module's switch, the transaction or undo step and the refusal answered.
+- `/sqlite` `settingTable`, `createSettingStore`, `settingsOps`: the `<engine>_setting` table
+  (`key`, `value_json`; the table and its columns are options) and `core.settings.get`,
+  `core.settings.save` with a schema per key, `core.terms.get`.
+- `/sqlite` `firstRunOps`, `searchOps` (`shell.search`, `shell.scan.route`), `transferOps`,
+  `sampleOps`, `createCompanyClock`, `createDailyCounter`.
+- `/sqlite` `companyLetterhead`; `allOf`, `inClause`, `readPage`, `searchClause`; `fieldOf`,
+  `textOf`.
+- `engineChannels`, `ENGINE_KIT_OPERATIONS`, `ENGINE_KIT_INTERNAL_CHANNELS` and the channel names
+  `SETTINGS_CHANNELS`, `FIRST_RUN_CHANNELS`, `SEARCH_CHANNELS`, `TRANSFER_CHANNELS`,
+  `SAMPLE_CHANNELS`; `checkProfile`, `createTerms`, `localizeTexts`, `readablePhone`,
+  `inputSchema`, `parseInput`.
+- `EngineErrorCode` `BLOCKED`, `PERIOD_LOCKED`, `LOCKED`, and the list `ENGINE_ERROR_CODES`.
+- `RecordService.undoInsert`: takes back a record an import added when `remove` would refuse it
+  for what the import itself wrote beside it (an opening debt).
+- `core.company.save` takes `district`, `city`, `postal_code`, `first_name`, `last_name`.
+
+### Changed
+
+- `core.company.save` checks a tax number (a VKN or a T.C. number; the one already kept is not
+  judged again), keeps a phone as people read it and is one undo step.
+- Requires `@handijitcom/data` ^2.6.0 (the company's new details, the sample data's removal).
+
+### Fixed
+
+- An import that changes only a value kept outside the record's row (an opening debt moves no
+  version) keeps its undo step, and its undo puts the value back; a value changed again after the
+  import is left as it is.
+- An import's undo of an update restores what the record had in full (`get`), not what the list's
+  row showed.
+
 ## [2.0.0] - 2026-12-19
 
 The license-key model (D43): no trial, no free limits, no add-ons. A program is licensed and

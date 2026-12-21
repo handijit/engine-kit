@@ -268,7 +268,7 @@ const createEngineDataHost = ({
       // company before the first window, and Ayarlar > Firma.
       addOperations(
         ops,
-        companyOps(context.data, { ...ENGINE_KIT_TEXTS, ...texts }),
+        companyOps(context.data, { ...ENGINE_KIT_TEXTS, ...texts }, undo.track),
         "the company"
       );
       for (const repository of repositories.all) {

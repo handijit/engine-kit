@@ -75,6 +75,16 @@ type RecordService = {
     item: RecordVersion,
     previous: RecordServiceRow
   ) => RecordServiceRow | void;
+  /**
+   * Takes back a record an import added, when `remove` would refuse it for what the import itself
+   * wrote beside it (a customer's "Önceki borcu" is a movement of the account): undoes that too,
+   * then removes the record. It still throws a `ServiceError` when the record has been used
+   * since; the row is then skipped with that sentence. Default `remove`.
+   */
+  readonly undoInsert?: (
+    item: RecordVersion,
+    previous: RecordServiceRow
+  ) => RecordServiceRow | void;
   /** Brings a removed record back; answers it. */
   readonly restore?: (item: RecordVersion) => RecordServiceRow;
 };
@@ -92,6 +102,11 @@ type RecordServiceImportStep = {
   readonly version: number;
   /** An update's earlier values of the fields it changed. */
   readonly previous?: Readonly<Record<string, StoredValue>>;
+  /**
+   * The values an update left those fields at: a field kept outside the record's row (an opening
+   * balance) moves no version, so the undo compares these too before it writes.
+   */
+  readonly left?: Readonly<Record<string, StoredValue>>;
 };
 
 /** What an export and an import read of another record a reference field names. */
@@ -165,6 +180,13 @@ const LOOKUP_LIMIT = 50;
 /** How many rows an export reads at a time. */
 const PAGE_SIZE = 500;
 
+/** A row's value of a field, null when the row does not have it. */
+const valueOf = (row: RecordServiceRow, field: string): StoredValue =>
+  (Object.hasOwn(row, field) ? (row[field] ?? null) : null) as StoredValue;
+
+const isSame = (one: StoredValue, other: StoredValue): boolean =>
+  JSON.stringify(one) === JSON.stringify(other);
+
 const offsetOf = (cursor: string | null): number => {
   const offset = Number(cursor ?? 0);
   return Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
@@ -189,7 +211,8 @@ const offsetOf = (cursor: string | null): number => {
  * record's display text, read through `refs`); an import finds a row's key and a reference by
  * the service's search (compared folded; a reference by one match only), writes each row by
  * `save` in a savepoint of `transaction` (raising `saved`), and keeps its undo in `batches`, an
- * undo going back through `remove` and `save` under the version the import left. A duplicate
+ * undo going back through `undoInsert` (else `remove`) and `save` under the version the import
+ * left, a record changed since skipped. A duplicate
  * hint finds its candidates by the same search (each hint field compared folded). A definition
  * with a bulk action or a print, or with an import and no `transaction`, is a `TypeError`.
  */
@@ -241,12 +264,17 @@ const serviceRecordOps = <F extends FieldMap>(
   };
   const raise = (event: RecordServiceEvent, row: RecordServiceRow): void =>
     emit?.(event, row);
-  /** Removes a record; answers the removed row as `remove` does. */
+  /** Removes a record, or takes an import's insert back; answers the removed row as `remove` does. */
   const removed = (
     item: RecordVersion,
-    previous: RecordServiceRow
+    previous: RecordServiceRow,
+    isUndo = false
   ): RecordServiceRow => {
-    const row = service.remove(item, previous) ?? {
+    const answer =
+      isUndo && service.undoInsert !== undefined
+        ? service.undoInsert(item, previous)
+        : service.remove(item, previous);
+    const row = answer ?? {
       ...previous,
       version: item.version + 1,
       deleted_at: new Date().toISOString(),
@@ -351,7 +379,8 @@ const serviceRecordOps = <F extends FieldMap>(
             get: (id) => service.get(id),
           },
           write: (row, previous, values) => {
-            const before = previous as RecordServiceRow | null;
+            // Read whole: a list's row may leave out a field the undo has to put back.
+            const before = previous === null ? null : required(previous.id);
             const id = service.save(
               {
                 id: before?.id ?? null,
@@ -372,15 +401,21 @@ const serviceRecordOps = <F extends FieldMap>(
                   version: saved.version,
                 },
               };
-            if (saved.version === before.version) return { id, step: null };
             const earlier: Record<string, StoredValue> = {};
-            for (const [name, value] of Object.entries(values)) {
-              const was = (
-                Object.hasOwn(before, name) ? before[name] : null
-              ) as StoredValue;
-              if (JSON.stringify(was) !== JSON.stringify(value))
-                earlier[name] = was;
+            const left: Record<string, StoredValue> = {};
+            for (const name of Object.keys(values)) {
+              const was = valueOf(before, name);
+              const now = valueOf(saved, name);
+              if (isSame(was, now)) continue;
+              earlier[name] = was;
+              left[name] = now;
             }
+            // A field kept outside the row (an opening balance) changes without a new version.
+            if (
+              saved.version === before.version &&
+              Object.keys(earlier).length === 0
+            )
+              return { id, step: null };
             return {
               id,
               step: {
@@ -389,18 +424,25 @@ const serviceRecordOps = <F extends FieldMap>(
                 op: "update",
                 version: saved.version,
                 previous: earlier,
+                left,
               },
             };
           },
           takeBack: (step) => {
             const row = service.get(step.rowId);
-            if (row === null || row.version !== step.version)
+            if (
+              row === null ||
+              row.version !== step.version ||
+              Object.entries(step.left ?? {}).some(
+                ([name, value]) => !isSame(valueOf(row, name), value)
+              )
+            )
               return {
                 done: 0,
                 skipped: [{ id: step.id, reason: sentences.importChanged }],
               };
             if (step.op === "insert")
-              removed({ id: row.id, version: row.version }, row);
+              removed({ id: row.id, version: row.version }, row, true);
             else {
               service.save(
                 {

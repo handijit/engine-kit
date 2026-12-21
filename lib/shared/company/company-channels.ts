@@ -23,6 +23,13 @@ type CompanyDetails = {
   readonly tax_office?: string | null;
   readonly tax_number?: string | null;
   readonly address?: string | null;
+  /** İlçe, il and postal code, which an e-invoice requires (ORTAK §1). */
+  readonly district?: string | null;
+  readonly city?: string | null;
+  readonly postal_code?: string | null;
+  /** The owner's names of a sole proprietorship identified by a T.C. number. */
+  readonly first_name?: string | null;
+  readonly last_name?: string | null;
   readonly phone?: string | null;
   readonly email?: string | null;
 };

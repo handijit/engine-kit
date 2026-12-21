@@ -113,6 +113,9 @@ describe("type surface", () => {
       | "WRONG_STATUS"
       | "FORBIDDEN"
       | "ENGINE_MODULE_OFF"
+      | "BLOCKED"
+      | "PERIOD_LOCKED"
+      | "LOCKED"
     >();
     expectTypeOf<EngineError["code"]>().toEqualTypeOf<EngineErrorCode>();
     expectTypeOf(

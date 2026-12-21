@@ -54,6 +54,17 @@ type EngineKitTexts = {
   undoRestored: (title: string) => string;
   undoBulkUpdated: (count: number) => string;
   undoBulkRemoved: (count: number) => string;
+  /** A stored setting changed without the version it was read at. */
+  versionRequired: string;
+  /** The undo step of a setting's change and of the company's details. */
+  settingChanged: string;
+  companyChanged: string;
+  /** An export asked for a kind of record the program does not export. */
+  transferKindUnknown: string;
+  /** Sample data asked for while it is loaded. */
+  sampleLoaded: string;
+  /** A sample script stopped by a refusal: the whole load is undone. */
+  sampleRefused: string;
   /** A boolean in an export and a print. */
   yes: string;
   no: string;
@@ -104,6 +115,13 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
     `${formatCount(count)} kayıt toplu güncellendi`,
   undoBulkRemoved: (count: number): string =>
     `${formatCount(count)} kayıt toplu silindi`,
+  versionRequired: "Kaydı değiştirmek için okunduğu sürümü de gönderin.",
+  settingChanged: "Ayar değiştirildi",
+  companyChanged: "Firma bilgileri değiştirildi",
+  transferKindUnknown: "Bu kayıt türü dışa ya da içe aktarılmaz.",
+  sampleLoaded:
+    "Örnek veri zaten yüklü; yeniden yüklemek için önce örnek veriyi silin.",
+  sampleRefused: "Örnek veri yüklenemedi; hiçbir satır eklenmedi.",
   yes: "Evet",
   no: "Hayır",
 });

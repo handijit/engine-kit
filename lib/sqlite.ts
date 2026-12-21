@@ -48,9 +48,83 @@ import type {
   SetAsideOptions,
   SetAsideReport,
 } from "./sqlite/set-aside-tables";
-import { companyLogoUrl } from "./sqlite/company-ops";
+import { companyLetterhead, companyLogoUrl } from "./sqlite/company-ops";
+import type { CompanyLetterhead } from "./sqlite/company-ops";
+import { createCompanyClock } from "./sqlite/operations/company-clock";
+import type { CompanyClock } from "./sqlite/operations/company-clock";
+import { createDailyCounter } from "./sqlite/operations/daily-counter";
+import type {
+  DailyCounter,
+  DailyCounterOptions,
+  DailyNumber,
+} from "./sqlite/operations/daily-counter";
+import { firstRunOps } from "./sqlite/operations/first-run-ops";
+import type {
+  FirstRunOpsOptions,
+  FirstRunState,
+} from "./sqlite/operations/first-run-ops";
+import { operation, operationTable } from "./sqlite/operations/operation-table";
+import type {
+  AnyOperationSpec,
+  OperationAnswer,
+  OperationSpec,
+  OperationTable,
+  OperationWorld,
+} from "./sqlite/operations/operation-table";
+import { sampleOps } from "./sqlite/operations/sample-ops";
+import type {
+  ClearedSample,
+  SampleCall,
+  SampleOpsOptions,
+  SampleScript,
+  SampleScriptContext,
+} from "./sqlite/operations/sample-ops";
+import { searchOps } from "./sqlite/operations/search-ops";
+import type {
+  ScanRoute,
+  SearchOpsOptions,
+  SearchSource,
+} from "./sqlite/operations/search-ops";
+import {
+  createSettingStore,
+  settingTable,
+} from "./sqlite/operations/setting-store";
+import type {
+  SettingEntry,
+  SettingStore,
+  SettingStoreOptions,
+  SettingTable,
+} from "./sqlite/operations/setting-store";
+import { settingsOps } from "./sqlite/operations/settings-ops";
+import type { SettingsOpsOptions } from "./sqlite/operations/settings-ops";
+import { transferOps } from "./sqlite/operations/transfer-ops";
+import type {
+  TransferImportKind,
+  TransferOpsOptions,
+} from "./sqlite/operations/transfer-ops";
+import { allOf, inClause, readPage, searchClause } from "./sqlite/read";
+import type { Clause } from "./sqlite/read";
+import { fieldOf, textOf } from "./sqlite/values";
 
 export {
+  allOf,
+  companyLetterhead,
+  createCompanyClock,
+  createDailyCounter,
+  createSettingStore,
+  fieldOf,
+  firstRunOps,
+  inClause,
+  operation,
+  operationTable,
+  readPage,
+  sampleOps,
+  searchClause,
+  searchOps,
+  settingsOps,
+  settingTable,
+  textOf,
+  transferOps,
   companyLogoUrl,
   createEngineContext,
   createEngineDataHost,
@@ -67,6 +141,34 @@ export {
   setAsideTables,
 };
 export type {
+  AnyOperationSpec,
+  Clause,
+  ClearedSample,
+  CompanyClock,
+  CompanyLetterhead,
+  DailyCounter,
+  DailyCounterOptions,
+  DailyNumber,
+  FirstRunOpsOptions,
+  FirstRunState,
+  OperationAnswer,
+  OperationSpec,
+  OperationTable,
+  OperationWorld,
+  SampleCall,
+  SampleOpsOptions,
+  SampleScript,
+  SampleScriptContext,
+  ScanRoute,
+  SearchOpsOptions,
+  SearchSource,
+  SettingEntry,
+  SettingsOpsOptions,
+  SettingStore,
+  SettingStoreOptions,
+  SettingTable,
+  TransferImportKind,
+  TransferOpsOptions,
   BeforeModules,
   EngineContext,
   EngineContextOptions,

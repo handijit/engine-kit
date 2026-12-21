@@ -1,0 +1,210 @@
+import { markSample } from "@handijitcom/data/sqlite";
+import { describe, expect, test } from "vitest";
+
+import {
+  createDailyCounter,
+  createRecordRepository,
+  recordOps,
+  sampleOps,
+  settingsOps,
+} from "../../../lib/sqlite";
+import type {
+  ClearedSample,
+  SampleOpsOptions,
+  SampleScript,
+} from "../../../lib/sqlite";
+import { openOperationWorld, valueOf } from "../../support/operations";
+import { CATEGORY, PREFIX } from "../../support/records";
+
+type Extra = { readonly stageSet: string };
+
+const open = (
+  script: SampleScript<Extra>,
+  options: Partial<SampleOpsOptions<Extra>> = {}
+) => {
+  const file = openOperationWorld({ off: ["field"] });
+  const categories = createRecordRepository(file.context, CATEGORY, {
+    prefix: PREFIX,
+    undo: file.undo,
+  });
+  const ops: Record<string, (input?: unknown) => unknown> = {
+    ...recordOps(categories),
+    ...settingsOps(file.world, { settings: file.settings }),
+    "clock.now": () => file.clock.now(),
+    nothing: () => null,
+  };
+  const sample = sampleOps<Extra>(file.world, {
+    data: file.data,
+    script,
+    ops,
+    registry: file.registry,
+    clock: file.clock,
+    undo: file.undo,
+    extra: { stageSet: "standart" },
+    ...options,
+  });
+  const names = () =>
+    categories.list({}).rows.map((row) => (row as { name: string }).name);
+  return { ...file, ops, sample, names };
+};
+
+describe("sampleOps", () => {
+  test("should load once, mark every row it wrote and remove exactly those", () => {
+    const cleared: ClearedSample[] = [];
+    const moments: string[] = [];
+    const file = open(
+      (call, { today, stageSet, on, has }) => {
+        expect([today, stageSet, has("field"), has("shop")]).toEqual([
+          "2026-12-14",
+          "standart",
+          false,
+          true,
+        ]);
+        on("2026-11-01", () => moments.push(call<string>("clock.now")));
+        on(
+          "2026-11-02",
+          () => moments.push(call<string>("clock.now")),
+          "14:30"
+        );
+        moments.push(call<string>("clock.now"));
+        expect(call("nothing")).toBeNull();
+        expect(
+          call<{ row: { code: string } }>("category:save", { name: "Örnek" })
+        ).toMatchObject({ ok: true, row: { code: "K001" } });
+        expect(
+          call("core.settings.save", { key: "sector.demo.ready", value: true })
+        ).toBe(1);
+      },
+      { afterClear: (sample) => cleared.push(sample) }
+    );
+    const { sample, names, ops, undo, db } = file;
+    ops["category:save"]?.({ name: "Gerçek", code: "G-1" });
+    // The category, the setting and the number series the script started.
+    expect(valueOf(sample["sample.load"]?.())).toEqual({ rows: 3 });
+    expect(moments.map((moment) => moment.slice(0, 16))).toEqual([
+      "2026-11-01T06:00",
+      "2026-11-02T11:30",
+      "2026-12-14T09:00",
+    ]);
+    // No step of the script's own is left for "Geri al".
+    expect(undo.steps()).toEqual([]);
+    expect(valueOf(sample["sample.status"]?.())).toEqual({ rows: 3 });
+    expect(sample["sample.load"]?.()).toMatchObject({
+      code: "CONFLICT",
+      details: { reason: "sampleLoaded" },
+    });
+    ops["category:save"]?.({ name: "Sonra", code: "G-2" });
+    const [marked] = db
+      .prepare(
+        "SELECT row_id AS id FROM data_sample WHERE table_name = 'test_category'"
+      )
+      .all() as { id: string }[];
+    expect(valueOf(sample["sample.clear"]?.())).toEqual({ rows: 3 });
+    expect(cleared[0]?.rowIds("test_category")).toEqual([marked?.id]);
+    expect(cleared[0]?.rowIds("test_product")).toEqual([]);
+    expect(undo.steps()).toEqual([]);
+    expect(names()).toEqual(["Gerçek", "Sonra"]);
+    expect(valueOf(sample["sample.status"]?.())).toEqual({ rows: 0 });
+    expect(file.context.journal.verify().ok).toBe(true);
+  });
+
+  test("should leave nothing behind when an operation refuses", () => {
+    const { sample, names, undo, ops } = open((call) => {
+      call("category:save", { name: "Örnek" });
+      call("category:save", { name: "" });
+    });
+    expect(sample["sample.load"]?.()).toMatchObject({
+      code: "BLOCKED",
+      details: {
+        reason: "sampleRefused",
+        channel: "category:save",
+        code: "INVALID",
+      },
+    });
+    expect(names()).toEqual([]);
+    // A step whose writes were undone would take back whatever is written after it.
+    expect(undo.steps()).toEqual([]);
+    ops["category:save"]?.({ name: "Yeni" });
+    expect(undo.steps()).toHaveLength(1);
+    expect(valueOf(sample["sample.clear"]?.())).toEqual({ rows: 0 });
+  });
+
+  test("should fail on an operation the engine does not have", () => {
+    const { sample } = open((call) => {
+      call("yok");
+    });
+    expect(() => sample["sample.load"]?.()).toThrow(
+      'sampleOps: no operation "yok"'
+    );
+  });
+});
+
+describe("createCompanyClock", () => {
+  test("should give the company's day, not the computer's, and put a moved moment back", () => {
+    const { clock, moveTo } = openOperationWorld();
+    moveTo("2026-12-14T22:30:00.000Z");
+    expect(clock.today()).toBe("2026-12-15");
+    expect(clock.now()).toMatch(/^2026-12-14T22:30:00/);
+    const inner = clock.shifted(-86_400_000, () => {
+      const nested = clock.at("2026-01-05", "08:00", () => clock.today());
+      return [nested, clock.today(), clock.offset()];
+    });
+    expect(inner).toEqual(["2026-01-05", "2026-12-14", -86_400_000]);
+    expect(() =>
+      clock.shifted(5, () => {
+        throw new Error("dur");
+      })
+    ).toThrow("dur");
+    expect(clock.offset()).toBe(0);
+  });
+});
+
+describe("createDailyCounter", () => {
+  test("should start again at 1 on the company's next day and keep the day before", () => {
+    const { data, clock, moveTo, context } = openOperationWorld({
+      at: "2026-12-14T20:00:00.000Z",
+    });
+    const counter = createDailyCounter(data, {
+      key: "practice.queue",
+      today: clock.today,
+      prefix: "A",
+      width: 3,
+    });
+    expect(counter.last()).toBe(0);
+    expect(counter.next()).toEqual({
+      day: "2026-12-14",
+      value: 1,
+      text: "A001",
+    });
+    expect(counter.next().text).toBe("A002");
+    // A write that fails gives its number back.
+    expect(() =>
+      context.transaction(() => {
+        counter.next();
+        throw new Error("dur");
+      })
+    ).toThrow("dur");
+    // Midnight in Istanbul is 21:00 UTC.
+    moveTo("2026-12-14T21:00:00.000Z");
+    expect(counter.next()).toMatchObject({ day: "2026-12-15", value: 1 });
+    expect([counter.last("2026-12-14"), counter.last()]).toEqual([2, 1]);
+  });
+
+  test("should start a sample's day again once the sample is gone, never a real one's", () => {
+    const { data, clock } = openOperationWorld();
+    const counter = createDailyCounter(data, {
+      key: "till",
+      today: clock.today,
+    });
+    counter.next();
+    markSample(data, "data_sequence", ["till.2026-12-14"]);
+    expect(counter.next().value).toBe(2);
+  });
+
+  test("should refuse a key the series does not take, at the start", () => {
+    const { data, clock } = openOperationWorld();
+    expect(() =>
+      createDailyCounter(data, { key: "Sıra", today: clock.today })
+    ).toThrow(TypeError);
+  });
+});

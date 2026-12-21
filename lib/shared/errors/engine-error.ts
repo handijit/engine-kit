@@ -2,18 +2,27 @@ import { isServiceError, ServiceError } from "@handijitcom/data";
 import type { ServiceErrorOptions } from "@handijitcom/data";
 
 /**
- * The refusals every engine shares: a bad input, a record that is not there, a write that
- * collides with the record's state or another write, a missing permission, an operation of a
- * module the program has turned off. (A write while the program is read-only is refused in main
- * by app-kit's guard with `@handijitcom/license`'s `READ_ONLY`.)
+ * The refusals every engine shares (ORTAK §10): a bad input, a record that is not there, a write
+ * that collides with the record's state or another write, a missing permission, an operation of a
+ * module the program has turned off, a rule that stops the work (`BLOCKED`), a closed period
+ * (`PERIOD_LOCKED`), a record something else holds (`LOCKED`). `@handijitcom/data`'s
+ * `VERSION_CONFLICT`, `DELETED`, `NOT_DELETED` and `DOCUMENT_FINAL` pass through as they are.
+ * (A write while the program is read-only is refused in main by app-kit's guard with
+ * `@handijitcom/license`'s `READ_ONLY`.)
  */
-type EngineErrorCode =
-  | "INVALID"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "WRONG_STATUS"
-  | "FORBIDDEN"
-  | "ENGINE_MODULE_OFF";
+const ENGINE_ERROR_CODES = Object.freeze([
+  "INVALID",
+  "NOT_FOUND",
+  "CONFLICT",
+  "WRONG_STATUS",
+  "FORBIDDEN",
+  "ENGINE_MODULE_OFF",
+  "BLOCKED",
+  "PERIOD_LOCKED",
+  "LOCKED",
+] as const);
+
+type EngineErrorCode = (typeof ENGINE_ERROR_CODES)[number];
 
 /**
  * A refusal an engine service throws instead of answering: a sentence for the user, a code for
@@ -35,4 +44,4 @@ const isEngineError = (value: unknown): value is EngineError<string> =>
   isServiceError(value, "EngineError");
 
 export type { EngineErrorCode };
-export { EngineError, isEngineError };
+export { ENGINE_ERROR_CODES, EngineError, isEngineError };

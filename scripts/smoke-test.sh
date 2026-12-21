@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"; rm -f "$TARBALL"' EXIT
 cd "$WORK"
 npm init -y >/dev/null
 npm install --ignore-scripts --no-audit --no-fund --loglevel=error \
-  "$TARBALL" "@handijitcom/data@^2.0.0" "@handijitcom/date@^1.0.0" \
+  "$TARBALL" "@handijitcom/data@^2.6.0" "@handijitcom/date@^1.0.0" \
   "@handijitcom/decimal@^1.0.0" "@handijitcom/tr@^1.1.0"
 
 cat > esm.mjs <<'JS'
