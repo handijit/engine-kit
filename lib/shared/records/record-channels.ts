@@ -157,8 +157,9 @@ const recordChannelRules = (
 
 /**
  * The fields an import can fill, as `@handijitcom/data`'s column mapping helpers take them
- * (`suggestMapping`): every writable field, with its label, kind, whether it is required and
- * the header texts it is also known by.
+ * (`suggestMapping`): every writable field, with its label, kind, the header texts it is also
+ * known by and whether the file must have it: a new record takes a default or the next code of a
+ * sequence by itself.
  */
 const recordImportFields = (
   definition: RecordDefinition,
@@ -174,6 +175,7 @@ const recordImportFields = (
       type: field.kind,
       required:
         field.required === true &&
+        field.default === undefined &&
         !(field.kind === "code" && field.sequence !== undefined),
       aliases: [
         ...(own(headers as Record<string, readonly string[]>, key) ?? []),

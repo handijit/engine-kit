@@ -153,6 +153,36 @@ describe("record channels", () => {
   });
 });
 
+test("should not ask an import for a required field that has a default", () => {
+  const TASK = defineRecord({
+    id: "task",
+    module: "notlar",
+    class: "main",
+    terms: { one: "task", many: "task.plural" },
+    fields: {
+      title: { kind: "text", label: "Başlık", required: true },
+      status: {
+        kind: "choice",
+        label: "Durum",
+        required: true,
+        default: "open",
+        options: [{ value: "open", label: "Açık" }],
+      },
+    },
+    title: "title",
+    list: {
+      columns: [{ field: "title" }],
+      defaultSort: { field: "title", direction: "asc" },
+    },
+  });
+  expect(
+    recordImportFields(TASK).map(({ key, required }) => [key, required])
+  ).toEqual([
+    ["title", true],
+    ["status", false],
+  ]);
+});
+
 describe("record columns and table", () => {
   test("should add key, E.164 and sort columns to the fields'", () => {
     const columns = recordColumns(NOTE, "notes_");

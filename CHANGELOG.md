@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-22
+
+### Fixed
+
+- `recordImportFields` marked a required field with a default as one the file must have, so the
+  import wizard stopped at "Zorunlu alanlar için sütun seçin: Durum" though the import itself
+  fills the default. Such a field is optional in the mapping now.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added
