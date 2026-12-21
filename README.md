@@ -43,8 +43,8 @@ no member: it is engine-agnostic.
   schemas, its csv and xlsx import (a dry run row by row, whole or nothing, undone by batch) and
   export come from it; `createEngineDataHost` serves every record's channels from the data
   process.
-- **487 tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
-- **Size** (gzip, unminified ESM): 33.9 kB pure, 24.3 kB `sqlite`, 2.5 kB `testing`.
+- **496 tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
+- **Size** (gzip, unminified ESM): 33.9 kB pure, 24.7 kB `sqlite`, 2.5 kB `testing`.
 
 ## Table of contents
 
@@ -77,7 +77,7 @@ no member: it is engine-agnostic.
 
 - **Node.js 24 or newer** (`engines.node`): the sqlite entry runs on `node:sqlite`, the data
   process of a program on Electron's utility process.
-- **Peers**: `@handijitcom/data` 2.6, `@handijitcom/date` 1, `@handijitcom/decimal` 1 and
+- **Peers**: `@handijitcom/data` 2.6.1, `@handijitcom/date` 1, `@handijitcom/decimal` 1 and
   `@handijitcom/tr` 1.1.
 - The pure entry runs anywhere ES2023 and `Intl` with IANA time zones and the Turkish collation
   do.
@@ -282,7 +282,7 @@ Types: `Sector`, `SectorSpec`, `SectorSection`, `SectorScreen`, `ResolvedSection
 | `sampleOps(world, { data, script, ops, registry, clock, undo, extra?, afterClear?, module?, channels? })`                                            | `sample.status`, `sample.load`, `sample.clear`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `createCompanyClock(data, { timeZone? })`                                                                                                            | The company's `now` and `today`, moved by `shifted` and `at` while a sample writes its past.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `createDailyCounter(data, { key, today, prefix?, width?, node? })`                                                                                   | A number that starts at 1 every company day: `next`, `last`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `companyLetterhead(data)`                                                                                                                            | The company's identity in the shape a printout's theme takes, its logo included.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `companyLetterhead(data)`                                                                                                                            | The company's identity in the shape a printout's theme takes, its logo included, the address with its postal code, district and city.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `searchClause`, `inClause`, `allOf`, `readPage`; `fieldOf`, `textOf`                                                                                 | A list's SQL (search, filter, page with its count); a save's field over the stored one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `createEngineDataHost({ engine, modules, records, operations?, sector?, isModuleOn?, databaseFile?, text?, timeZone?, now?, attachments?, texts? })` | `@handijitcom/data`'s data host over the engine's migration chain (the sector's modules last): per open file an engine context, one undo stack, one import batch store, a repository per record and the operation table (every record's channels, each input read by its schema first, then the engine's and the sector's own operations; a name taken twice is refused). The manifest counts each record's live rows. `attachments(db)` names the files the data refers to, so a backup's snapshot (`copy-to`) lists them and `createBackupService` packs them. The world also carries `serviceImports`, the import batches `serviceRecordOps` keeps. |
 
@@ -751,7 +751,7 @@ back.
 | An operation's input its schema refuses                                                  | `EngineError` `INVALID`, one field per issue (`lines.0.qty`).                            |
 | A removal of a record still referenced                                                   | `{ ok: false, code: "CONFLICT", message: "Bu kayıt başka kayıtlarda kullanılıyor; …" }`. |
 | An import's undo of a record changed since, by its version or by a value the import left | Skipped (`importChanged`); the other rows are taken back.                                |
-| A sample load or clearing                                                                | The undo stack is emptied: no step of the script's own is left to take back.             |
+| A sample loaded or cleared                                                               | The undo stack is emptied: no step of the script's own is left to take back.             |
 | An error that is not a `ServiceError` in an answer helper                                | Thrown again: a fault is not a refusal.                                                  |
 | A stored sector setting of the wrong kind                                                | Read as its default; `checkSectorSettings` names it when it is saved.                    |
 
@@ -763,7 +763,7 @@ minifies):
 | File                | Raw       | Gzip     | Brotli   | Gzip budget |
 | ------------------- | --------- | -------- | -------- | ----------- |
 | `build/index.mjs`   | 128.72 kB | 33.86 kB | 28.77 kB | 37.00 kB    |
-| `build/sqlite.mjs`  | 89.32 kB  | 24.27 kB | 20.74 kB | 26.00 kB    |
+| `build/sqlite.mjs`  | 90.44 kB  | 24.72 kB | 21.14 kB | 26.00 kB    |
 | `build/testing.mjs` | 7.00 kB   | 2.50 kB  | 2.14 kB  | 3.00 kB     |
 
 | Entry       | ESM                 | CommonJS            | Types                                       |

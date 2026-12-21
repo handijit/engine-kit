@@ -163,18 +163,15 @@ const sampleOps = <Extra extends object = object>(
         const before = new Map(
           tables.map((table) => [table.table, new Set(keysOf(table))])
         );
-        try {
-          script(call, {
-            ...(extra as Extra),
-            today: clock.today(),
-            on: (day, work, time = "09:00") => {
-              clock.at(day, time, work);
-            },
-            has: world.isModuleOn,
-          });
-        } finally {
-          undo.clear();
-        }
+        script(call, {
+          ...(extra as Extra),
+          today: clock.today(),
+          on: (day, work, time = "09:00") => {
+            clock.at(day, time, work);
+          },
+          has: world.isModuleOn,
+        });
+        undo.clear();
         let rows = 0;
         for (const keyed of tables) {
           const seen = before.get(keyed.table) as Set<string>;

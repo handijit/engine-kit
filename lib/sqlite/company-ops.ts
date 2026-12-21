@@ -13,7 +13,7 @@ import {
   readablePhone,
 } from "@handijitcom/engine-kit";
 import type { EngineKitTexts } from "@handijitcom/engine-kit";
-import { isTckn, isVkn } from "@handijitcom/tr";
+import { foldTurkish, isTckn, isVkn } from "@handijitcom/tr";
 
 /** The details Ayarlar > Firma edits and the longest each may be. */
 const LIMITS = {
@@ -139,9 +139,40 @@ type CompanyLetterhead = {
 const textOrNull = (value: string | null): string | null =>
   value === null || value === "" ? null : value;
 
+/** A text's words folded the Turkish way, for finding whole words in it (" ataturk cad 5 "). */
+const wordsOf = (text: string): string =>
+  ` ${foldTurkish(text)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "")
+    .join(" ")} `;
+
+/**
+ * The address in one line as a letter is headed with it: "Atatürk Cad. 5, 34000 Kadıköy /
+ * İstanbul". A part the address already has as whole words is not written again.
+ */
+const addressLine = (company: CompanyRow): string | null => {
+  const address = (company.address ?? "").trim().replace(/[\s,]+$/u, "");
+  let written = wordsOf(address);
+  const missing = (value: string | null): string => {
+    const part = value?.trim() ?? "";
+    const words = wordsOf(part);
+    if (words.trim() === "" || written.includes(words)) return "";
+    written += words;
+    return part;
+  };
+  const joined = (parts: readonly string[], separator: string): string =>
+    parts.filter((part) => part !== "").join(separator);
+  const postalCode = missing(company.postal_code);
+  const district = missing(company.district);
+  const city = missing(company.city);
+  const place = joined([district, city], " / ");
+  return textOrNull(joined([address, joined([postalCode, place], " ")], ", "));
+};
+
 /**
  * The company's identity as every printout heads with it (ORTAK §15), in the shape of
- * `@handijitcom/document-theme`'s `DocumentCompany`. A file not set up as a company yet gives
+ * `@handijitcom/document-theme`'s `DocumentCompany`, the address with its postal code, district
+ * and city. A file not set up as a company yet gives
  * none of it: the document then names `company.name` as missing.
  */
 const companyLetterhead = (data: DataContext): CompanyLetterhead => {
@@ -151,7 +182,7 @@ const companyLetterhead = (data: DataContext): CompanyLetterhead => {
     : {
         name: company.name,
         legalName: textOrNull(company.legal_name),
-        address: textOrNull(company.address),
+        address: addressLine(company),
         taxOffice: textOrNull(company.tax_office),
         taxNumber: textOrNull(company.tax_number),
         phone: readablePhone(company.phone),

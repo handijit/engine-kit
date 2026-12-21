@@ -113,6 +113,7 @@ describe("sampleOps", () => {
       call("category:save", { name: "Örnek" });
       call("category:save", { name: "" });
     });
+    ops["category:save"]?.({ name: "Gerçek" });
     expect(sample["sample.load"]?.()).toMatchObject({
       code: "BLOCKED",
       details: {
@@ -121,11 +122,11 @@ describe("sampleOps", () => {
         code: "INVALID",
       },
     });
-    expect(names()).toEqual([]);
-    // A step whose writes were undone would take back whatever is written after it.
-    expect(undo.steps()).toEqual([]);
-    ops["category:save"]?.({ name: "Yeni" });
+    expect(names()).toEqual(["Gerçek"]);
+    // The script's steps left with its writes; the user's own before it can be taken back.
     expect(undo.steps()).toHaveLength(1);
+    undo.undo();
+    expect(names()).toEqual([]);
     expect(valueOf(sample["sample.clear"]?.())).toEqual({ rows: 0 });
   });
 

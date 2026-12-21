@@ -266,6 +266,56 @@ describe("the company's operations", () => {
     });
   });
 
+  test.each([
+    [
+      "Atatürk Cad. 5",
+      "34000",
+      "Kadıköy",
+      "İstanbul",
+      "Atatürk Cad. 5, 34000 Kadıköy / İstanbul",
+    ],
+    [
+      "Moda Cad. 5, ",
+      null,
+      "Kadıköy",
+      "İstanbul",
+      "Moda Cad. 5, Kadıköy / İstanbul",
+    ],
+    [
+      "Moda Cad. 5 KADIKÖY/ISTANBUL",
+      null,
+      "Kadıköy",
+      "İstanbul",
+      "Moda Cad. 5 KADIKÖY/ISTANBUL",
+    ],
+    [
+      "Moda Cad. 5 Kadıköy",
+      "34710",
+      "Kadıköy",
+      "İstanbul",
+      "Moda Cad. 5 Kadıköy, 34710 İstanbul",
+    ],
+    ["Vanlı Sok. 3", null, null, "Van", "Vanlı Sok. 3, Van"],
+    ["Çarşı 1", null, "Bolu", "Bolu", "Çarşı 1, Bolu"],
+    [null, "34000", "Kadıköy", null, "34000 Kadıköy"],
+    ["Moda Cad. 5", " ", "", null, "Moda Cad. 5"],
+    [null, null, null, null, null],
+  ])(
+    "should head a letter with the address %j, %j, %j, %j",
+    (address, postal_code, district, city, line) => {
+      const { data } = openOperationWorld();
+      initCompany(data, {
+        id: REGISTRY_ID,
+        name: "Demir",
+        address,
+        postal_code,
+        district,
+        city,
+      });
+      expect(companyLetterhead(data).address).toBe(line);
+    }
+  );
+
   // 1.10: Ayarlar › Firma's logo, shown on printouts only.
   test("should keep, give and remove the logo printouts carry, and refuse what is no image", () => {
     const { host, op, reply } = open();

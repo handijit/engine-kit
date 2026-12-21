@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-22
+
+### Fixed
+
+- `companyLetterhead` left out the postal code, district and city kept apart from the address.
+  They follow it ("Atatürk Cad. 5, 34000 Kadıköy / İstanbul"); a part the address already has as
+  whole words is not written again.
+- A refused sample load no longer empties the undo stack: the script's steps leave it with their
+  writes (`@handijitcom/data` ^2.6.1), the user's own stay.
+
 ## [2.1.0] - 2026-12-22
 
 The shell every engine shares: the operations, checks and helpers each engine wrote for itself.
