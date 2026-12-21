@@ -10,8 +10,11 @@ import { afterEach, describe, expect, test } from "vitest";
 import { defineRecord } from "../../lib/index";
 import {
   createEngineDataHost,
+  createSettingStore,
   defineRecordsModule,
   defineSectorModule,
+  settingsOps,
+  settingTable,
 } from "../../lib/sqlite";
 import type { EngineWorld } from "../../lib/sqlite";
 import { CATEGORY, PRODUCT } from "../support/records";
@@ -90,6 +93,52 @@ describe("createEngineDataHost", () => {
         health: "ok",
       },
     });
+    host.close();
+  });
+
+  test("should give the engine its live operation table and declare its other tables", () => {
+    const SETTING = settingTable("demo_");
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [
+        defineRecordsModule({
+          name: ENGINE.name,
+          prefix: ENGINE.prefix,
+          records: [CATEGORY, PRODUCT],
+          tables: [SETTING.table],
+          steps: [SETTING.step],
+        }),
+      ],
+      records: [CATEGORY, PRODUCT],
+      operations: ({ context, undo, ops }) => {
+        const world = {
+          isModuleOn: () => true,
+          track: undo.track,
+          transaction: context.transaction,
+        };
+        const settings = createSettingStore(context.data, {
+          table: SETTING.table,
+        });
+        return {
+          ...settingsOps(world, { settings }),
+          "demo:seed": () => {
+            ops["core.settings.save"]?.({ key: "demo.on", value: true });
+            return ops["products:save"]?.({ code: "S1", name: "Simit" });
+          },
+          "demo:undo": () => undo.undo(),
+        };
+      },
+    });
+    const { op } = open(host);
+    expect(op("demo:seed")).toMatchObject({ ok: true });
+    expect(op("products:list", {})).toMatchObject({ total: 1 });
+    const read = () => op("core.settings.get", { keys: ["demo.on"] });
+    expect(read()).toMatchObject({ value: { "demo.on": { value: true } } });
+    // The product, then the setting: the undo stack knows the engine's other table too.
+    op("demo:undo");
+    op("demo:undo");
+    expect(op("products:list", {})).toMatchObject({ total: 0 });
+    expect(read()).toMatchObject({ value: { "demo.on": { value: null } } });
     host.close();
   });
 

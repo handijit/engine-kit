@@ -3,7 +3,7 @@ import {
   createImportBatchStore,
   importBatchTableSql,
 } from "@handijitcom/data/node";
-import type { ImportBatchStore } from "@handijitcom/data";
+import type { ImportBatchStore, TableDefinition } from "@handijitcom/data";
 import type { Database, DataHost } from "@handijitcom/data/node";
 import { createUndoStack } from "@handijitcom/data/sqlite";
 import type { UndoStack } from "@handijitcom/data/sqlite";
@@ -63,6 +63,12 @@ type EngineWorld = {
    * `batches`), beside the repositories' own in the same table.
    */
   readonly serviceImports: ImportBatchStore<RecordServiceImportStep>;
+  /**
+   * The data process's operation table, live: every record's channels and the company's, then the
+   * hand-written ones once they are added. `sampleOps` and `transferOps` call the operations
+   * from it (their `ops`) when they run.
+   */
+  readonly ops: EngineOperations;
 };
 
 /** A sector package's data part (`src/sector/data.ts`): its tables and its own operations. */
@@ -115,6 +121,11 @@ type RecordsModuleSpec = {
   /** The records' table prefix, `<name>_`. */
   prefix: string;
   records: readonly RecordDefinition[];
+  /**
+   * The engine's other tables (`settingTable(prefix).table`), declared for the undo stack, the
+   * sample data and the registry; `steps` make them.
+   */
+  tables?: readonly TableDefinition[];
   /** The forward steps after the first, in order. */
   steps?: readonly string[];
   /** The modules whose tables the records' tables reference, which migrate first. */
@@ -130,13 +141,17 @@ const defineRecordsModule = ({
   name,
   prefix,
   records,
+  tables = [],
   steps = [],
   after,
 }: RecordsModuleSpec): EngineModule =>
   defineEngineModule({
     name,
     layer: "engine",
-    tables: records.map((record) => recordTable(record, prefix)),
+    tables: [
+      ...records.map((record) => recordTable(record, prefix)),
+      ...tables,
+    ],
     steps: [
       records.map((record) => recordModuleStep(record, prefix)).join("\n"),
       ...steps,
@@ -256,14 +271,15 @@ const createEngineDataHost = ({
         },
         all: [...made.values()],
       };
+      const ops: Record<string, (input?: unknown) => unknown> = {};
       const world: EngineWorld = {
         db,
         context,
         undo,
         repositories,
         serviceImports: createImportBatchStore<RecordServiceImportStep>(db),
+        ops,
       };
-      const ops: Record<string, (input?: unknown) => unknown> = {};
       // Every engine's company (COMPANY_CHANNELS, 1.9): the file set up as the registry's
       // company before the first window, and Ayarlar > Firma.
       addOperations(

@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
+### Added
+
+- `EngineWorld.ops`: the data process's live operation table. `sampleOps` and `transferOps` take
+  it as their `ops`; before, an engine had to build its records' operations a second time.
+- `defineRecordsModule({ tables })`: the engine's other tables (`settingTable(prefix).table`)
+  beside its records', so an engine with a settings table needs no module written by hand.
+
 ## [2.1.2] - 2026-12-22
 
 ### Fixed
