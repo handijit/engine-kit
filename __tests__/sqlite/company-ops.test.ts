@@ -296,6 +296,36 @@ describe("the company's operations", () => {
       "Moda Cad. 5 Kadıköy, 34710 İstanbul",
     ],
     ["Vanlı Sok. 3", null, null, "Van", "Vanlı Sok. 3, Van"],
+    [
+      "İstanbul Cad. 12, Bakırköy",
+      null,
+      "Bakırköy",
+      "İstanbul",
+      "İstanbul Cad. 12, Bakırköy, İstanbul",
+    ],
+    [
+      "İSTANBUL CADDESİ 12",
+      "34140",
+      "Bakırköy",
+      "İstanbul",
+      "İSTANBUL CADDESİ 12, 34140 Bakırköy / İstanbul",
+    ],
+    [
+      "Bakırköy Mah. Ankara Yolu 3",
+      null,
+      "Bakırköy",
+      "Ankara",
+      "Bakırköy Mah. Ankara Yolu 3, Bakırköy / Ankara",
+    ],
+    [
+      "İstanbul Cad. 12 Bakırköy/İstanbul",
+      null,
+      "Bakırköy",
+      "İstanbul",
+      "İstanbul Cad. 12 Bakırköy/İstanbul",
+    ],
+    ["Ankara Cad", null, null, "Ankara", "Ankara Cad, Ankara"],
+    ["Ankara Caddebostan 3", null, null, "Ankara", "Ankara Caddebostan 3"],
     ["Çarşı 1", null, "Bolu", "Bolu", "Çarşı 1, Bolu"],
     [null, "34000", "Kadıköy", null, "34000 Kadıköy"],
     ["Moda Cad. 5", " ", "", null, "Moda Cad. 5"],
@@ -315,6 +345,37 @@ describe("the company's operations", () => {
       expect(companyLetterhead(data).address).toBe(line);
     }
   );
+
+  test.each([
+    "Cad.",
+    "Cadde",
+    "Caddesi",
+    "Sok.",
+    "Sokak",
+    "Sokağı",
+    "Sk.",
+    "Bulv.",
+    "Bulvar",
+    "Bulvarı",
+    "Blv.",
+    "Mah.",
+    "Mahalle",
+    "Mahallesi",
+    "Meydan",
+    "Meydanı",
+    "Yolu",
+    "Apt.",
+    "Sitesi",
+  ])("should not take the city before %j as the address's city", (word) => {
+    const { data } = openOperationWorld();
+    initCompany(data, {
+      id: REGISTRY_ID,
+      name: "Demir",
+      address: `İzmir ${word} 5`,
+      city: "İzmir",
+    });
+    expect(companyLetterhead(data).address).toBe(`İzmir ${word} 5, İzmir`);
+  });
 
   // 1.10: Ayarlar › Firma's logo, shown on printouts only.
   test("should keep, give and remove the logo printouts carry, and refuse what is no image", () => {

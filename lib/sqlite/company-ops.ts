@@ -146,9 +146,21 @@ const wordsOf = (text: string): string =>
     .filter((word) => word !== "")
     .join(" ")} `;
 
+/** A folded word that makes the name before it a street's or a building's ("İstanbul Cad."). */
+const NAMED_PLACE =
+  /^(?:cad|cd|cadde|caddesi|sok|sk|sokak|sokagi|bulv|blv|bulvar|bulvari|mah|mh|mahalle|mahallesi|meydan|meydani|yolu|apt|apartman|apartmani|site|sitesi)(?: |$)/u;
+
+/** Whether the folded text has the words as a place of their own, not as a street's name. */
+const hasPlace = (text: string, words: string): boolean =>
+  text
+    .split(words)
+    .slice(1)
+    .some((rest) => !NAMED_PLACE.test(rest));
+
 /**
  * The address in one line as a letter is headed with it: "Atatürk Cad. 5, 34000 Kadıköy /
- * İstanbul". A part the address already has as whole words is not written again.
+ * İstanbul". A part the address already has as whole words is not written again; one that only
+ * names a street there is ("İstanbul Cad. 12, Bakırköy / İstanbul").
  */
 const addressLine = (company: CompanyRow): string | null => {
   const address = (company.address ?? "").trim().replace(/[\s,]+$/u, "");
@@ -156,7 +168,7 @@ const addressLine = (company: CompanyRow): string | null => {
   const missing = (value: string | null): string => {
     const part = value?.trim() ?? "";
     const words = wordsOf(part);
-    if (words.trim() === "" || written.includes(words)) return "";
+    if (words.trim() === "" || hasPlace(written, words)) return "";
     written += words;
     return part;
   };

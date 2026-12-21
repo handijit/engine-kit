@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-22
+
+### Fixed
+
+- `companyLetterhead` took a city or district that only names a street, neighbourhood or building
+  in the address ("İstanbul Cad. 12") as written, and left it out. It follows the address now.
+
 ## [2.1.1] - 2026-12-22
 
 ### Fixed

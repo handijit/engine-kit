@@ -43,8 +43,8 @@ no member: it is engine-agnostic.
   schemas, its csv and xlsx import (a dry run row by row, whole or nothing, undone by batch) and
   export come from it; `createEngineDataHost` serves every record's channels from the data
   process.
-- **496 tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
-- **Size** (gzip, unminified ESM): 33.9 kB pure, 24.7 kB `sqlite`, 2.5 kB `testing`.
+- **521 tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
+- **Size** (gzip, unminified ESM): 33.9 kB pure, 25.0 kB `sqlite`, 2.5 kB `testing`.
 
 ## Table of contents
 
@@ -763,7 +763,7 @@ minifies):
 | File                | Raw       | Gzip     | Brotli   | Gzip budget |
 | ------------------- | --------- | -------- | -------- | ----------- |
 | `build/index.mjs`   | 128.72 kB | 33.86 kB | 28.77 kB | 37.00 kB    |
-| `build/sqlite.mjs`  | 90.44 kB  | 24.72 kB | 21.14 kB | 26.00 kB    |
+| `build/sqlite.mjs`  | 91.02 kB  | 24.96 kB | 21.35 kB | 26.00 kB    |
 | `build/testing.mjs` | 7.00 kB   | 2.50 kB  | 2.14 kB  | 3.00 kB     |
 
 | Entry       | ESM                 | CommonJS            | Types                                       |
