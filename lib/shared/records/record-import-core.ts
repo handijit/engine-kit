@@ -22,6 +22,7 @@ import type {
 } from "../../types/records";
 import { exportKind, plainText, readCell, writeCell } from "./record-cells";
 import type { RefFieldDef } from "./record-cells";
+import { inRecordCurrency } from "./field-currency";
 import { importFold } from "./import-fold";
 import { createImportLikeness } from "./import-likeness";
 import type { ComparedRecord, RowLikeness } from "./import-likeness";
@@ -29,7 +30,10 @@ import { recordSchemas } from "./record-schemas";
 import { checkRecordInput } from "./record-values";
 import type { StoredValue } from "./record-values";
 
-/** A live record as an import reads it: its id and version. */
+/**
+ * A live record as an import reads it: its id and version. The record's own values beside them tell
+ * the currency of an amount the file brings without one.
+ */
 type ImportedRow = { readonly id: string; readonly version: number };
 
 /** Options of `recordImportCore`: what the record's owner (a table, a service) does itself. */
@@ -190,6 +194,12 @@ const recordImportCore = <Step extends { readonly id: number }>({
     const mapping = Object.entries(request.mapping).filter(
       (entry): entry is [string, number] => entry[1] !== null
     );
+    const isAmount = ([name]: readonly [string, number]): boolean => {
+      const field = fields[name] as FieldDef;
+      return field.kind === "number" && typeof field.currency === "object";
+    };
+    const amounts = mapping.filter(isAmount);
+    const plain = mapping.filter((entry) => !isAmount(entry));
     const first = request.firstRow as number;
     const choices = new Map(
       (request.choices ?? []).map((choice) => [choice.row, choice])
@@ -220,8 +230,14 @@ const recordImportCore = <Step extends { readonly id: number }>({
       const issues: FieldIssue[] = [];
       const warnings: FieldIssue[] = [];
       const values: Record<string, StoredValue> = {};
-      for (const [name, column] of mapping) {
-        const field = fields[name] as FieldDef;
+      const read = (
+        [name, column]: readonly [string, number],
+        stored: ImportedRow | null
+      ): void => {
+        const field = inRecordCurrency(fields[name] as FieldDef, fields, {
+          ...stored,
+          ...values,
+        });
         const result = readCell(field, cells[column] ?? null, {
           text,
           findRef,
@@ -242,7 +258,16 @@ const recordImportCore = <Step extends { readonly id: number }>({
           if (result.warning !== null)
             warnings.push({ field: name, message: result.warning });
         }
-      }
+      };
+      /** The amounts in the record's own currency: read once it is known which record that is. */
+      const readAmounts = (stored: ImportedRow | null): void => {
+        for (const entry of amounts) {
+          const said = warnings.findIndex(({ field }) => field === entry[0]);
+          if (said >= 0) warnings.splice(said, 1);
+          read(entry, stored);
+        }
+      };
+      for (const entry of plain) read(entry, null);
       const keyValue =
         keyField === undefined ? null : (values[keyField] ?? null);
       if (keyValue !== null && issues.length === 0) {
@@ -259,6 +284,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
         issues.length === 0 && keyValue !== null
           ? existing(keyField as string, keyValue)
           : null;
+      readAmounts(previous);
       let id: string | null = previous?.id ?? null;
       let like: RowLikeness | null = null;
       let isUnchanged = false;
@@ -289,6 +315,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
               issues.push({ field: "", message: sentences.importNotCandidate });
             else {
               previous = chosen;
+              readAmounts(chosen);
               check = checkRecordInput(
                 record,
                 { ...values, id: chosen.id, version: chosen.version },
@@ -479,7 +506,7 @@ const recordExportTable = (
     rows: rows.map((row) =>
       names.map((name) =>
         writeCell(
-          fields[name] as FieldDef,
+          inRecordCurrency(fields[name] as FieldDef, fields, row),
           (row[name] ?? null) as StoredValue,
           {
             text,

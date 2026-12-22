@@ -304,12 +304,15 @@ const readCell = (
   return done(normalizeValue(field, raw, texts));
 };
 
-/** An exported column's kind (`@handijitcom/data/sheet`'s number format). */
+/**
+ * An exported column's kind (`@handijitcom/data/sheet`'s number format): an amount always kept to
+ * more than two digits (fine gold) is a number, which a money format would round.
+ */
 const exportKind = (
   field: FieldDef
 ): "text" | "number" | "integer" | "money" | "date" | "datetime" =>
   field.kind === "number"
-    ? field.scale === "kurus"
+    ? field.scale === "kurus" && fieldDigits(field) === 2
       ? "money"
       : "number"
     : field.kind === "integer"

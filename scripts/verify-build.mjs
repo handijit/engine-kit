@@ -11,6 +11,7 @@ const PEERS = [
   "@handijitcom/date",
   "@handijitcom/decimal",
   "@handijitcom/tr",
+  "@handijitcom/tr-codes",
 ];
 const ALLOWED = {
   // The pure entry loads in a page too: the peers' pure entries only.

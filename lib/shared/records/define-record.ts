@@ -8,6 +8,7 @@ import type {
   TextRef,
 } from "../../types/records";
 import { own } from "../helpers/own.helper";
+import { minorDigitsOf } from "./field-currency";
 import { isSortableKind, recordColumns } from "./record-columns";
 import { checkDefault } from "./record-values";
 
@@ -59,6 +60,8 @@ const ROW_KINDS: ReadonlySet<string> = new Set([
   "ref",
 ]);
 const SCALES: ReadonlySet<string> = new Set(["kurus", ...Object.keys(SCALE)]);
+/** The scales an amount of money is kept in. */
+const MONEY_SCALES: ReadonlySet<string> = new Set(["kurus", "price4", "qty4"]);
 /** The kinds whose text goes into the search column. */
 const SEARCH_KINDS: ReadonlySet<string> = new Set([
   "text",
@@ -143,6 +146,17 @@ const checkField = (
   }
   if (field.kind === "number" && !SCALES.has(field.scale))
     fail(where, `${at} has the scale ${JSON.stringify(field.scale)}`);
+  if (field.kind === "number" && field.currency !== undefined) {
+    const { currency } = field;
+    if (!MONEY_SCALES.has(field.scale))
+      fail(where, `${at} is a ${field.scale} and has no currency`);
+    if (
+      typeof currency === "string"
+        ? minorDigitsOf(currency) === null
+        : !matches(FIELD_NAME, (currency as { field?: unknown } | null)?.field)
+    )
+      fail(where, `${at} has the currency ${JSON.stringify(currency)}`);
+  }
   if (field.kind === "number" || field.kind === "integer") {
     const { min, max } = field;
     if (min !== undefined && !isWhole(min))
@@ -194,6 +208,8 @@ const checkField = (
           `${at} has the column "${column}" that is not a text, number, integer, boolean, date, time-of-day, choice or ref`
         );
       checkField(where, column, def as FieldDef, `${at}'s column "${column}"`);
+      if (def.kind === "number" && typeof def.currency === "object")
+        fail(where, `${at}'s column "${column}" takes a currency code only`);
     }
     if (
       maxRows !== undefined &&
@@ -459,6 +475,20 @@ const checkConditions = (where: string, definition: RecordDefinition): void => {
   }
 };
 
+/** An amount whose currency the record chooses names the field that chooses it. */
+const checkCurrencies = (where: string, definition: RecordDefinition): void => {
+  const fields = definition.fields as FieldMap;
+  for (const [name, field] of Object.entries(fields)) {
+    if (field.kind !== "number" || typeof field.currency !== "object") continue;
+    const chooser = own(fields, field.currency.field);
+    if (chooser?.kind !== "choice" && chooser?.kind !== "text")
+      fail(
+        where,
+        `the currency of "${name}" names a choice or a text field of the record`
+      );
+  }
+};
+
 /**
  * Checks and freezes a record's declaration (HIZLI_URETIM §3.3): the id, module, class, terms
  * and channel; each field's kind and options (a scale of the data contract, choices without
@@ -533,6 +563,7 @@ const defineRecord = <const F extends FieldMap>(
   checkList(where, record);
   checkBonds(where, record);
   checkConditions(where, record);
+  checkCurrencies(where, record);
   checkActions(where, record);
   return Object.freeze({ ...definition });
 };

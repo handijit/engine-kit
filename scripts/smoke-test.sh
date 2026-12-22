@@ -15,7 +15,7 @@ cd "$WORK"
 npm init -y >/dev/null
 npm install --ignore-scripts --no-audit --no-fund --loglevel=error \
   "$TARBALL" "@handijitcom/data@^2.6.1" "@handijitcom/date@^1.0.0" \
-  "@handijitcom/decimal@^1.0.0" "@handijitcom/tr@^1.1.0" "zod@^4.0.0"
+  "@handijitcom/decimal@^1.0.0" "@handijitcom/tr@^1.1.0" "@handijitcom/tr-codes@^1.4.0" "zod@^4.0.0"
 
 cat > esm.mjs <<'JS'
 import { DatabaseSync } from "node:sqlite";

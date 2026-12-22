@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.21.0] - 2026-12-23
+
+### Added
+
+- `currency` of a `number` field (`FieldCurrency`): a code (`"USD"`, `"HAS-G"`) or the field of the record
+  that chooses it (`{ field: "currency" }`). A `kurus` amount is then read, bounded and exported at the
+  digits of that currency's smallest unit (fine gold: a milligram). An import that brings an amount
+  without its currency reads it in the stored record's.
+
+### Changed
+
+- `@handijitcom/tr-codes` ^1.4 is a peer (every program already has it through `@handijitcom/app-kit`).
+
 ## [2.20.1] - 2026-12-23
 
 ### Fixed

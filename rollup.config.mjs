@@ -11,6 +11,7 @@ const PEERS = [
   "@handijitcom/date",
   "@handijitcom/decimal",
   "@handijitcom/tr",
+  "@handijitcom/tr-codes",
   "zod",
 ];
 

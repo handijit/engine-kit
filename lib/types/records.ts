@@ -9,8 +9,14 @@ import type { Refusal } from "../shared/ops/answers";
  */
 type TextRef = string | { readonly term: string };
 
-/** The decimal digits of a scaled whole number (data contract §4.1); a `kurus` amount is TRY's. */
+/** The decimal digits of a scaled whole number (data contract §4.1); a `kurus` amount is its currency's. */
 type NumberScale = ScaleName;
+
+/**
+ * What an amount is in: a currency code (`"USD"`, `"HAS-G"` for fine gold in grams), or the field
+ * of the same record that chooses it (`{ field: "currency" }`, a choice or a text).
+ */
+type FieldCurrency = string | { readonly field: string };
 
 /** How the next code of a code field is made when a new record leaves it empty. */
 type CodeSequence = {
@@ -31,7 +37,9 @@ type CodeSequence = {
  *   folded key column `<field>_key` (data contract §8.4); a `sequence` fills a new record's empty
  *   code.
  * - `number`: a scaled whole number (data contract §4.1: `kurus`, `qty4`, `price4`, `rate6`,
- *   `pct2`, `ppm`); `min` and `max` in the same scale.
+ *   `pct2`, `ppm`); `min` and `max` in the same scale. `currency` says what an amount (`kurus`,
+ *   `price4`, `qty4`) is in, so the screen writes "USD" beside it and not "TL"; a `kurus` amount
+ *   then has the digits of that currency's smallest unit (HAS-G: 3, a milligram).
  * - `integer`: a plain whole number (a count of days, a shelf number).
  * - `boolean`; `date` (`YYYY-MM-DD`); `instant` (ISO 8601 UTC); `time-of-day` (`HH:MM`);
  *   `wall-time` (`YYYY-MM-DDTHH:MM`, the company's local clock, ORTAK §5: never turned to UTC).
@@ -68,6 +76,8 @@ type FieldKind =
       readonly scale: NumberScale;
       readonly min?: number;
       readonly max?: number;
+      /** Default TRY. In a `rows` field's column only a code. */
+      readonly currency?: FieldCurrency;
     }
   | {
       readonly kind: "integer";
@@ -640,6 +650,7 @@ type RecordClient<F extends FieldMap = FieldMap> = {
 
 export type {
   CodeSequence,
+  FieldCurrency,
   FieldCondition,
   FieldDef,
   FieldKind,

@@ -19,6 +19,11 @@ import type {
 } from "../../types/records";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
+import {
+  BASE_CURRENCY,
+  inRecordCurrency,
+  minorDigitsOf,
+} from "./field-currency";
 import type { RecordColumn } from "./record-columns";
 
 /** A field's value as a row keeps it (a `ref-list`'s as its ids, a `rows` field's as its rows). */
@@ -81,11 +86,16 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
   tckn: "geçerli bir T.C. kimlik numarası",
 };
 
-/** The decimal digits a number field keeps: a `kurus` amount is TRY's 2. */
+/**
+ * The decimal digits a number field keeps: a `kurus` amount's are its currency's (TRY 2). One whose
+ * currency the record chooses is resolved first (`inRecordCurrency`), else it counts as TRY.
+ */
 const fieldDigits = (field: FieldDef): number =>
   field.kind === "number"
     ? field.scale === "kurus"
-      ? 2
+      ? (minorDigitsOf(
+          typeof field.currency === "string" ? field.currency : BASE_CURRENCY
+        ) as number)
       : SCALE[field.scale]
     : 0;
 
@@ -351,7 +361,11 @@ const checkRecordInput = <F extends FieldMap>(
       continue;
     }
     if (!isWritable(field)) continue;
-    const result = normalizeValue(field, value, texts);
+    const result = normalizeValue(
+      inRecordCurrency(field, fields, given),
+      value,
+      texts
+    );
     if (!result.ok) issues.push({ field: name, message: result.message });
     else values[name] = result.value;
   }

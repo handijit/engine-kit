@@ -164,6 +164,7 @@ import type {
 import type {
   CodeSequence,
   FieldCondition,
+  FieldCurrency,
   FieldDef,
   FieldKind,
   FieldKindName,
@@ -312,6 +313,7 @@ export type {
   EventBusOptions,
   EventHandler,
   FieldCondition,
+  FieldCurrency,
   FieldDef,
   FieldKind,
   FieldKindName,

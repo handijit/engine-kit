@@ -1,6 +1,6 @@
 {
   "name": "@handijitcom/engine-kit",
-  "version": "2.20.1",
+  "version": "2.21.0",
   "description": "The scaffolding every engine of Han Dijit desktop programs is built on: sector packages with registration points, the module migration chain, the engine context with in-transaction events, records from one definition (table, checks, repository, operations, import, export), typed refusals and random invariant worlds.",
   "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
   "license": "MIT",
@@ -112,6 +112,7 @@
     "@handijitcom/date": "^1.0.0",
     "@handijitcom/decimal": "^1.0.0",
     "@handijitcom/tr": "^1.1.0",
+    "@handijitcom/tr-codes": "^1.4.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
@@ -121,6 +122,7 @@
     "@handijitcom/date": "^1.0.0",
     "@handijitcom/decimal": "^1.0.0",
     "@handijitcom/tr": "^1.1.0",
+    "@handijitcom/tr-codes": "^1.4.0",
     "@rollup/plugin-typescript": "^12.3.1",
     "@types/node": "^24.9.0",
     "@typescript/native": "npm:typescript@^7.0.2",
