@@ -278,10 +278,35 @@ const checkDefault = (field: FieldDef, value: unknown): boolean => {
 const isWritable = (field: FieldDef): boolean => field.readOnly !== true;
 
 /**
+ * Whether a field is asked while the record has these values: always, or while the field its
+ * `visibleWhen` names has one of its values (a boolean without one is false).
+ */
+const isFieldVisible = (
+  field: Pick<FieldDef, "visibleWhen">,
+  values: Readonly<Record<string, unknown>>
+): boolean => {
+  if (field.visibleWhen === undefined) return true;
+  const { field: control, is } = field.visibleWhen;
+  const value = values[control] ?? null;
+  return typeof is === "boolean"
+    ? (value ?? false) === is
+    : (typeof is === "string" ? [is] : is).includes(value as string);
+};
+
+/** What a field that is not asked is kept as. */
+const emptyValue = ({ kind }: FieldDef): StoredValue =>
+  kind === "boolean"
+    ? false
+    : kind === "ref-list" || kind === "rows"
+      ? []
+      : null;
+
+/**
  * Reads a save's input against a record's fields: its id and version (both or neither), each
  * field's value normalised (`normalizeValue`), a field the record does not have refused, a
  * read-only field left out; on a new record the defaults filled in and every required field
- * asked for (a code with a sequence may stay empty: the next number fills it). Never throws for
+ * asked for (a code with a sequence may stay empty: the next number fills it). A field its
+ * `visibleWhen` hides is emptied, whatever came for it. Never throws for
  * the input: what is wrong comes back as issues, each with its field.
  */
 const checkRecordInput = <F extends FieldMap>(
@@ -331,9 +356,27 @@ const checkRecordInput = <F extends FieldMap>(
     else values[name] = result.value;
   }
   const isNew = id === null && version === null;
-  for (const [name, field] of Object.entries(fields)) {
-    if (!isWritable(field) || (allowed !== null && !allowed.has(name)))
+  // The fields that are always asked come first: whether another is asked is read from them.
+  const inOrder = Object.entries(fields).sort(
+    ([, one], [, other]) =>
+      Number(one.visibleWhen !== undefined) -
+      Number(other.visibleWhen !== undefined)
+  );
+  for (const [name, field] of inOrder) {
+    if (!isWritable(field)) continue;
+    // What a change leaves out is not known here; the field that hides this one then stays as it is.
+    const control = field.visibleWhen?.field;
+    const isKnown =
+      control !== undefined &&
+      !issues.some((issue) => issue.field === control) &&
+      (Object.hasOwn(values, control) || (isNew && !partial));
+    if (isKnown && !isFieldVisible(field, values)) {
+      values[name] = emptyValue(field);
+      const problem = issues.findIndex((issue) => issue.field === name);
+      if (problem >= 0) issues.splice(problem, 1);
       continue;
+    }
+    if (allowed !== null && !allowed.has(name)) continue;
     if (
       isNew &&
       !partial &&
@@ -406,6 +449,7 @@ export {
   checkRecordInput,
   columnValues,
   fieldDigits,
+  isFieldVisible,
   isWritable,
   normalizeValue,
 };

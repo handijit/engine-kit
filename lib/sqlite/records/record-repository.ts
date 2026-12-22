@@ -18,6 +18,7 @@ import type {
 } from "@handijitcom/data/sqlite";
 import {
   checkRecordInput,
+  isFieldVisible,
   checkRecordQuery,
   columnValues,
   draftRow,
@@ -344,6 +345,23 @@ const createRecordRepository = <
     return toRow(target.insert(columnValues(columns, filled)));
   };
 
+  /** The required fields a change brings into the form without a value. */
+  const askedIssues = (
+    after: RowOf<F>,
+    changed: Readonly<Record<string, StoredValue>>
+  ): FieldIssue[] =>
+    Object.entries(fields as FieldMap)
+      .filter(
+        ([name, field]) =>
+          field.required === true &&
+          field.visibleWhen !== undefined &&
+          Object.hasOwn(changed, field.visibleWhen.field) &&
+          !Object.hasOwn(changed, name) &&
+          isFieldVisible(field, after) &&
+          (after as Record<string, unknown>)[name] === null
+      )
+      .map(([field]) => ({ field, message: sentences.fieldRequired }));
+
   /** Changes a record whose values are checked; the caller has opened the transaction. */
   const update = (
     previous: RowOf<F>,
@@ -382,7 +400,11 @@ const createRecordRepository = <
         )
     );
     const after = toRow({ ...previous, ...merged });
-    const issues = [...refIssues(changedRefs), ...ruleIssues(after, previous)];
+    const issues = [
+      ...askedIssues(after, values),
+      ...refIssues(changedRefs),
+      ...ruleIssues(after, previous),
+    ];
     if (issues.length > 0) invalid(issues);
     const written = columnValues(columns, values);
     const stored = columnValues(columns, valuesOf(previous));

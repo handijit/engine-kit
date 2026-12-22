@@ -43,6 +43,7 @@ const PURE_EXPORTS = [
   "exportKind",
   "fieldDigits",
   "isEngineError",
+  "isFieldVisible",
   "isForeignKeyError",
   "normalizeValue",
   "readCell",

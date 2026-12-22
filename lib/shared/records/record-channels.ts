@@ -175,6 +175,7 @@ const recordImportFields = (
       type: field.kind,
       required:
         field.required === true &&
+        field.visibleWhen === undefined &&
         field.default === undefined &&
         !(field.kind === "code" && field.sequence !== undefined),
       aliases: [

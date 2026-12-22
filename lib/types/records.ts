@@ -160,11 +160,26 @@ type RowsRow<
 /** The kind names of `FieldKind`. */
 type FieldKindName = FieldKind["kind"];
 
+/**
+ * When a field is asked: another field of the record, a choice or a yes or no, has this value (or
+ * one of these).
+ */
+type FieldCondition = {
+  readonly field: string;
+  readonly is: string | boolean | readonly string[];
+};
+
 /** One field of a record: its kind and how the record screen and the checks treat it. */
 type FieldDef = FieldKind & {
   readonly label: TextRef;
   /** A save without a value is refused with the field named. Default false. */
   readonly required?: boolean;
+  /**
+   * The field belongs to one answer of another ("Şirket adı" to "Kurumsal"): asked, and with
+   * `required` required, only while that field has the value. A save that hides it empties it, so
+   * its column may be empty even with `required`.
+   */
+  readonly visibleWhen?: FieldCondition;
   /** The value of a new record when the input leaves it out. */
   readonly default?: string | number | boolean;
   /** Folded into the record's `search` column (data contract §8.1). */
@@ -227,9 +242,11 @@ type RowOf<F extends FieldMap = FieldMap> = RecordRowBase & {
     readonly kind: "boolean" | "ref-list" | "rows";
   }
     ? FieldValue<F[K]>
-    : F[K] extends { readonly required: true }
-      ? FieldValue<F[K]>
-      : FieldValue<F[K]> | null;
+    : F[K] extends { readonly visibleWhen: FieldCondition }
+      ? FieldValue<F[K]> | null
+      : F[K] extends { readonly required: true }
+        ? FieldValue<F[K]>
+        : FieldValue<F[K]> | null;
 };
 
 /**
@@ -601,6 +618,7 @@ type RecordClient<F extends FieldMap = FieldMap> = {
 
 export type {
   CodeSequence,
+  FieldCondition,
   FieldDef,
   FieldKind,
   FieldKindName,

@@ -119,6 +119,7 @@ import type {
 import { recordTable } from "./shared/records/record-table";
 import {
   checkRecordInput,
+  isFieldVisible,
   columnValues,
   fieldDigits,
   normalizeValue,
@@ -160,6 +161,7 @@ import type {
 } from "./types/ops";
 import type {
   CodeSequence,
+  FieldCondition,
   FieldDef,
   FieldKind,
   FieldKindName,
@@ -231,6 +233,7 @@ export {
   readablePhone,
   answered,
   checkRecordInput,
+  isFieldVisible,
   checkRecordQuery,
   checkSectorSettings,
   columnValues,
@@ -303,6 +306,7 @@ export type {
   EventBus,
   EventBusOptions,
   EventHandler,
+  FieldCondition,
   FieldDef,
   FieldKind,
   FieldKindName,

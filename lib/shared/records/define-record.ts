@@ -423,6 +423,42 @@ const checkBonds = (where: string, definition: RecordDefinition): void => {
   }
 };
 
+/** Each `visibleWhen` against the field it asks: one of the record, always asked itself. */
+const checkConditions = (where: string, definition: RecordDefinition): void => {
+  const fields = definition.fields as FieldMap;
+  for (const [name, field] of Object.entries(fields)) {
+    const { visibleWhen, bond } = field;
+    if (visibleWhen === undefined) continue;
+    const at = `visibleWhen of "${name}"`;
+    const control = own(fields, visibleWhen.field);
+    if (
+      control === undefined ||
+      (control.kind !== "choice" && control.kind !== "boolean")
+    )
+      return fail(
+        where,
+        `${at} names a choice or a boolean field of the record`
+      );
+    if (control.visibleWhen !== undefined)
+      fail(where, `${at} names a field that is always asked`);
+    if (field.kind === "code" && field.sequence !== undefined)
+      fail(where, `${at}: a code the program numbers is always asked`);
+    if (control.readOnly === true || control.bond === true || bond === true)
+      fail(where, `${at}: neither field may be read-only or a bond`);
+    if (name === definition.title || name === definition.final)
+      fail(where, `${at}: the title and the final field are always asked`);
+    const values: readonly unknown[] = Array.isArray(visibleWhen.is)
+      ? visibleWhen.is
+      : [visibleWhen.is];
+    const options: readonly unknown[] =
+      control.kind === "boolean"
+        ? [true, false]
+        : control.options.map(({ value }) => value);
+    if (values.length === 0 || values.some((value) => !options.includes(value)))
+      fail(where, `${at} asks for a value "${visibleWhen.field}" can have`);
+  }
+};
+
 /**
  * Checks and freezes a record's declaration (HIZLI_URETIM §3.3): the id, module, class, terms
  * and channel; each field's kind and options (a scale of the data contract, choices without
@@ -496,6 +532,7 @@ const defineRecord = <const F extends FieldMap>(
     fail(where, "sample is a function");
   checkList(where, record);
   checkBonds(where, record);
+  checkConditions(where, record);
   checkActions(where, record);
   return Object.freeze({ ...definition });
 };

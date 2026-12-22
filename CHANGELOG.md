@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-22
+
+### Added
+
+- A field's `visibleWhen: { field, is }`: it is asked, and with `required` required, only while a choice or a
+  yes or no of the record has that value. A save that hides it empties it, whatever came for it, and a file
+  need not have its column. `isFieldVisible` answers it for a form.
+
 ## [2.7.0] - 2026-12-22
 
 ### Added

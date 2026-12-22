@@ -36,6 +36,10 @@ const sortFields = (definition: RecordDefinition): ReadonlySet<string> => {
   return fields;
 };
 
+/** Whether every row has a value: a required field another one never hides. */
+const isAlwaysFilled = (field: FieldDef): boolean =>
+  field.required === true && field.visibleWhen === undefined;
+
 /** The SQL type and scale of a field's value column. */
 const valueSpec = (field: FieldDef, table: string | null): ColumnSpec => {
   const base: ColumnSpec =
@@ -60,7 +64,7 @@ const valueSpec = (field: FieldDef, table: string | null): ColumnSpec => {
                       : { type: "text" };
   return {
     ...base,
-    ...(field.required === true || field.kind === "boolean"
+    ...(isAlwaysFilled(field) || field.kind === "boolean"
       ? {}
       : { nullable: true }),
     ...(field.local === true ? { local: true } : {}),
@@ -106,7 +110,7 @@ const recordColumns = <F extends FieldMap>(
         spec: {
           type: "text",
           businessKey: name,
-          ...(field.required === true ? {} : { nullable: true }),
+          ...(isAlwaysFilled(field) ? {} : { nullable: true }),
         },
       });
     if (field.kind === "phone")
