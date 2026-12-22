@@ -100,6 +100,34 @@ describe("createEngineDataHost", () => {
     host.close();
   });
 
+  test("should ask beforeWrite before every write, a step taken back included", () => {
+    let isLocked = false;
+    const seen: string[] = [];
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+      operations: ({ undo }) => ({ "test:undo": () => undo.undo() }),
+      beforeWrite: (db) => {
+        expect(db.prepare("SELECT 1 AS one").get()).toEqual({ one: 1 });
+        return ({ table, op: kind }) => {
+          if (isLocked) throw new Error("Dönem kilitli.");
+          seen.push(`${table.name} ${kind}`);
+        };
+      },
+    });
+    const { op } = open(host);
+    op("category:save", { name: "Süt", code: "S" });
+    expect(seen).toContain("demo_category insert");
+    op("test:undo");
+    expect(op("category:list", {})).toMatchObject({ total: 0 });
+    op("category:save", { name: "Et", code: "E" });
+    isLocked = true;
+    expect(() => op("test:undo")).toThrow("Dönem kilitli.");
+    expect(op("category:list", {})).toMatchObject({ total: 1 });
+    host.close();
+  });
+
   test("should give the engine its live operation table and declare its other tables", () => {
     const SETTING = settingTable("demo_");
     const host = createEngineDataHost({

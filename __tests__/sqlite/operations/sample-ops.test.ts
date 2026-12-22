@@ -127,6 +127,10 @@ describe("sampleOps", () => {
     ops["category:save"]?.({ name: "Gerçek" });
     expect(sample["sample.load"]?.()).toMatchObject({
       code: "BLOCKED",
+      // The reason is said, not only that it failed.
+      message: expect.stringMatching(
+        /^Örnek veri yüklenemedi; hiçbir satır eklenmedi\. \S.+/
+      ) as string,
       details: {
         reason: "sampleRefused",
         channel: "category:save",

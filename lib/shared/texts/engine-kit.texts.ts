@@ -63,7 +63,7 @@ type EngineKitTexts = {
   transferKindUnknown: string;
   /** Sample data asked for while it is loaded. */
   sampleLoaded: string;
-  /** A sample script stopped by a refusal: the whole load is undone. */
+  /** A sample script stopped by a refusal, whose own sentence follows: the whole load is undone. */
   sampleRefused: string;
   /** A boolean in an export and a print. */
   yes: string;

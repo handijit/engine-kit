@@ -15,7 +15,7 @@ import type {
   RestoredData,
 } from "@handijitcom/data/node";
 import { createUndoStack } from "@handijitcom/data/sqlite";
-import type { UndoStack } from "@handijitcom/data/sqlite";
+import type { DataContextOptions, UndoStack } from "@handijitcom/data/sqlite";
 import {
   createOpCaller,
   ENGINE_KIT_TEXTS,
@@ -124,6 +124,15 @@ type EngineDataHostOptions = {
    */
   attachments?: (db: Database) => readonly (string | AttachmentRef)[];
   /**
+   * Runs before every write through the open file's context, and stops it by throwing: a locked
+   * accounting period (`createPeriodLockGuard(db, { tables })` of `@handijitcom/data/sqlite`).
+   * Given here, not to a store of the engine's own, it also guards the undo stack: "Geri al"
+   * does not take back a row of a period locked since. Default none.
+   */
+  beforeWrite?: (
+    db: Database
+  ) => NonNullable<DataContextOptions["beforeWrite"]>;
+  /**
    * The data file is encrypted (a health program): `init` must then carry a `dataKey`, which
    * app-kit's `startProgram({ encryption })` gives. Default false: a plain SQLite file.
    */
@@ -230,6 +239,7 @@ const createEngineDataHost = ({
   timeZone,
   now,
   attachments,
+  beforeWrite,
   encrypted,
   onRestored,
   texts,
@@ -270,6 +280,7 @@ const createEngineDataHost = ({
           return id === null ? null : String(id);
         },
         ...(now === undefined ? {} : { now }),
+        ...(beforeWrite === undefined ? {} : { beforeWrite: beforeWrite(db) }),
       });
       const undo = createUndoStack(context.data, {
         tables: moduleTables(chain),

@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-22
+
+### Added
+
+- `createEngineDataHost({ beforeWrite })`: a hook before every write of the open file, for a locked
+  accounting period (`createPeriodLockGuard`). An engine that gave the guard only to its own stores
+  left the undo stack outside it: "Geri al" took back a row of a period locked since.
+
+### Fixed
+
+- `sample.load` says why a script was refused: the operation's own sentence follows "Örnek veri
+  yüklenemedi; hiçbir satır eklenmedi."
+
 ## [2.5.0] - 2026-12-22
 
 ### Added

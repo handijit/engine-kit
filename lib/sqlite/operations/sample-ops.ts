@@ -110,8 +110,9 @@ const isCounted = ({ class: kind, name, columns }: TableDefinition): boolean =>
  * The sample data's operations (ORTAK §11): `sample.load` runs the program's script in one
  * transaction and marks every row it wrote, `sample.clear` removes exactly those rows. The
  * `rows` each answers, and `sample.status`, count the records among them: the number series, a
- * derived total or a setting the script left goes with the sample too, but nobody entered it. A script an operation refuses is `BLOCKED` (`sampleRefused`, the
- * operation's code and sentence in `details`) and leaves nothing behind.
+ * derived total or a setting the script left goes with the sample too, but nobody entered it. A
+ * script an operation refuses is `BLOCKED` (`sampleRefused` followed by the operation's own sentence;
+ * its channel and code in `details`) and leaves nothing behind.
  */
 const sampleOps = <Extra extends object = object>(
   world: OperationWorld,
@@ -141,14 +142,18 @@ const sampleOps = <Extra extends object = object>(
       message?: string;
     } | null;
     if (answer?.ok === false)
-      throw new EngineError(sentences.sampleRefused, "BLOCKED", {
-        details: {
-          reason: "sampleRefused",
-          channel,
-          code: answer.code as string,
-          message: answer.message as string,
-        },
-      });
+      throw new EngineError(
+        `${sentences.sampleRefused} ${answer.message as string}`,
+        "BLOCKED",
+        {
+          details: {
+            reason: "sampleRefused",
+            channel,
+            code: answer.code as string,
+            message: answer.message as string,
+          },
+        }
+      );
     return (
       answer?.ok === true && "value" in answer ? answer.value : answer
     ) as T;
