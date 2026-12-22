@@ -15,8 +15,13 @@ import {
   firstRunOps,
   migrateModules,
   settingsOps,
+  setupOps,
 } from "../../../lib/sqlite";
-import type { SettingsOpsOptions } from "../../../lib/sqlite";
+import type {
+  OperationTable,
+  SettingsOpsOptions,
+  SetupScript,
+} from "../../../lib/sqlite";
 import {
   daysSchema,
   openOperationWorld,
@@ -242,5 +247,69 @@ describe("firstRunOps", () => {
     });
     expect(valueOf(ops["core.ready.done"]?.())).toEqual({ done: true });
     expect(settings.read("core.ready")).toBe(true);
+  });
+});
+
+describe("setupOps", () => {
+  const open = (script: SetupScript, options?: readonly string[]) => {
+    const file = openOperationWorld();
+    const { world, settings, undo } = file;
+    const ops: OperationTable = {
+      "lists.add": (input) => {
+        settings.save(String(input), true);
+        return { ok: true, value: input };
+      },
+      "lists.refuse": () => ({ ok: false, code: "INVALID", message: "Olmaz." }),
+    };
+    return {
+      ...file,
+      setup: setupOps(world, {
+        settings,
+        ops,
+        clock: { today: () => "2026-12-22" },
+        undo,
+        script,
+        ...(options === undefined ? {} : { options }),
+      })["shell.setup"] as (input?: unknown) => unknown,
+    };
+  };
+
+  test("should write a new file's ready lists once, for what was chosen", () => {
+    const seen: unknown[] = [];
+    const { setup, settings, undo } = open(
+      (call, { chosen, today, has }) => {
+        seen.push([call("lists.add", "a"), chosen, today, has("x")]);
+      },
+      ["shop", "spa"]
+    );
+    expect(valueOf(setup({ chosen: ["spa"] }))).toEqual({
+      done: true,
+      chosen: ["spa"],
+    });
+    expect(valueOf(setup({ chosen: ["shop"] }))).toEqual({
+      done: false,
+      chosen: ["spa"],
+    });
+    expect(seen).toEqual([["a", ["spa"], "2026-12-22", true]]);
+    expect(settings.read("shell.setup")).toEqual(["spa"]);
+    expect(undo.steps()).toEqual([]);
+  });
+
+  test("should refuse a kind the program does not offer, and keep nothing of a refused script", () => {
+    const { setup, settings } = open((call) => {
+      call("lists.add", "a");
+      call("lists.refuse");
+    });
+    expect(setup({ chosen: ["spa"] })).toMatchObject({
+      code: "INVALID",
+      fields: [{ field: "chosen" }],
+    });
+    expect(setup()).toMatchObject({
+      code: "BLOCKED",
+      message: "Hazır listeler yazılamadı; hiçbir satır eklenmedi. Olmaz.",
+      details: { reason: "setupRefused", channel: "lists.refuse" },
+    });
+    expect(settings.read("a")).toBeNull();
+    expect(settings.entry("shell.setup").version).toBeNull();
   });
 });

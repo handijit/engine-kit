@@ -19,17 +19,10 @@ import { noInput, sentencesOf } from "./operation-inputs";
 import { operation, operationTable } from "./operation-table";
 import { keepUsedSamples } from "./sample-kept";
 import type { SampleKeepOptions } from "./sample-kept";
+import { scriptCall } from "./script-call";
+import type { SampleCall } from "./script-call";
 import { SEARCH_TABLES } from "./search-tables";
 import type { OperationTable, OperationWorld } from "./operation-table";
-
-/**
- * Calls one of the engine's operations from a sample script: its value, or its refusal thrown
- * (the whole load is then undone).
- */
-type SampleCall = <T = Record<string, unknown>>(
-  channel: string,
-  input?: unknown
-) => T;
 
 /** What every sample script is told; an engine adds its own (`SampleOpsOptions.extra`). */
 type SampleScriptContext = {
@@ -158,33 +151,11 @@ const sampleOps = <Extra extends object = object>(
 ): OperationTable => {
   const names = { ...SAMPLE_CHANNELS, ...channels };
   const sentences = sentencesOf(world.texts);
-  const call: SampleCall = <T>(channel: string, input?: unknown): T => {
-    const run = ops[channel];
-    if (run === undefined)
-      throw new TypeError(`sampleOps: no operation "${channel}"`);
-    const answer = run(input) as {
-      ok?: boolean;
-      value?: unknown;
-      code?: string;
-      message?: string;
-    } | null;
-    if (answer?.ok === false)
-      throw new EngineError(
-        `${sentences.sampleRefused} ${answer.message as string}`,
-        "BLOCKED",
-        {
-          details: {
-            reason: "sampleRefused",
-            channel,
-            code: answer.code as string,
-            message: answer.message as string,
-          },
-        }
-      );
-    return (
-      answer?.ok === true && "value" in answer ? answer.value : answer
-    ) as T;
-  };
+  const call = scriptCall(ops, {
+    caller: "sampleOps",
+    sentence: sentences.sampleRefused,
+    reason: "sampleRefused",
+  });
   const counted = new Set(
     registry
       .list()
@@ -298,7 +269,6 @@ const sampleOps = <Extra extends object = object>(
 
 export type {
   ClearedSample,
-  SampleCall,
   SampleOpsOptions,
   SampleScript,
   SampleScriptContext,

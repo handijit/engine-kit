@@ -77,6 +77,10 @@ type EngineKitTexts = {
   sampleLoaded: string;
   /** A sample script stopped by a refusal, whose own sentence follows: the whole load is undone. */
   sampleRefused: string;
+  /** Before the sentence of what the setup script was refused with. */
+  setupRefused: string;
+  /** A kind of business the first start does not offer. */
+  setupUnknown: string;
   /** A sample a record of the user's own leans on: it is not removed. */
   sampleUsed: string;
   /** A boolean in an export and a print. */
@@ -146,6 +150,8 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   sampleLoaded:
     "Örnek veri zaten yüklü; yeniden yüklemek için önce örnek veriyi silin.",
   sampleRefused: "Örnek veri yüklenemedi; hiçbir satır eklenmedi.",
+  setupRefused: "Hazır listeler yazılamadı; hiçbir satır eklenmedi.",
+  setupUnknown: "Bu seçenek programda yok.",
   sampleUsed:
     "Örnek kayıtlardan birini kendi kaydınızda kullandınız; örnek veri silinmedi. Önce o kaydınızı silin ya da başka kayda bağlayın.",
   yes: "Evet",

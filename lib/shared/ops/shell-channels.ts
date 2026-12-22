@@ -14,6 +14,9 @@ const FIRST_RUN_CHANNELS = Object.freeze({
   done: "shell.firstRun.done",
 } as const);
 
+/** A new file's ready lists (`setupOps`); an engine that answers it lists its access itself. */
+const SETUP_CHANNELS = Object.freeze({ setup: "shell.setup" } as const);
+
 /** The global search of Ctrl+K and a scanned code's way to its record (`searchOps`). */
 const SEARCH_CHANNELS = Object.freeze({
   search: "shell.search",
@@ -71,5 +74,6 @@ export {
   SAMPLE_CHANNELS,
   SEARCH_CHANNELS,
   SETTINGS_CHANNELS,
+  SETUP_CHANNELS,
   TRANSFER_CHANNELS,
 };

@@ -64,6 +64,11 @@ import type {
   FirstRunOpsOptions,
   FirstRunState,
 } from "./sqlite/operations/first-run-ops";
+import { setupOps } from "./sqlite/operations/setup-ops";
+import type {
+  SetupOpsOptions,
+  SetupScript,
+} from "./sqlite/operations/setup-ops";
 import { operation, operationTable } from "./sqlite/operations/operation-table";
 import type {
   AnyOperationSpec,
@@ -75,11 +80,11 @@ import type {
 import { sampleOps } from "./sqlite/operations/sample-ops";
 import type {
   ClearedSample,
-  SampleCall,
   SampleOpsOptions,
   SampleScript,
   SampleScriptContext,
 } from "./sqlite/operations/sample-ops";
+import type { SampleCall } from "./sqlite/operations/script-call";
 import type {
   SampleKeepOptions,
   SamplePart,
@@ -148,6 +153,7 @@ export {
   searchClause,
   searchOps,
   settingsOps,
+  setupOps,
   settingTable,
   tableRecord,
   tableView,
@@ -197,6 +203,8 @@ export type {
   SampleScript,
   SampleScriptContext,
   ScanRoute,
+  SetupOpsOptions,
+  SetupScript,
   SearchOpsOptions,
   SearchSource,
   SettingEntry,

@@ -40,6 +40,7 @@ import {
   SAMPLE_CHANNELS,
   SEARCH_CHANNELS,
   SETTINGS_CHANNELS,
+  SETUP_CHANNELS,
   TRANSFER_CHANNELS,
 } from "./shared/ops/shell-channels";
 import { checkProfile } from "./shared/program/check-profile";
@@ -225,6 +226,7 @@ export {
   SAMPLE_CHANNELS,
   SEARCH_CHANNELS,
   SETTINGS_CHANNELS,
+  SETUP_CHANNELS,
   TRANSFER_CHANNELS,
   checkProfile,
   createTerms,

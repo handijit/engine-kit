@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-22
+
+### Added
+
+- `setupOps`, `SetupScript` and `SETUP_CHANNELS`: `shell.setup` writes a program's ready lists into a new
+  file through the engine's own operations, once, for the kind of business chosen at the first start (none
+  in a program that asks none). It is no step "Geri al" takes back, and a refused script leaves nothing.
+
 ## [2.18.0] - 2026-12-22
 
 ### Added
