@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.20.1] - 2026-12-23
+
+### Fixed
+
+- "Örnek veriyi sil" no longer keeps a sample record because a number of the business's own (`{"carat":"14"}`) equals
+  the small key of the record's search row: a JSON column names a row only by a whole id or a file's hash, and
+  nothing is named by the key of a row that is worked out.
+
 ## [2.20.0] - 2026-12-23
 
 ### Added

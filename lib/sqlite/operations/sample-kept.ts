@@ -150,15 +150,17 @@ const LOOSE: readonly string[] = [
   "stock_movement.source_line_id",
 ];
 
-/** The classes whose rows are worked out from others: they hold on to nothing. */
 /** The column types a row is named by; a stored file by the hash of its content. */
 const LINKS: ReadonlySet<string> = new Set(["hash", "id", "json", "text"]);
+/** The classes whose rows are worked out from others: they hold on to nothing. */
 const WORKED_OUT: ReadonlySet<string> = new Set(["auxiliary", "derived"]);
 /** The number series: one of the sample's goes on when a record it numbered stays. */
 const SERIES = "data_sequence";
 const NAMES_A_ROW = /_(?:id|ref)$/u;
 /** The length of a UUID: a plain text column names a row only by one (`discipline`), a code never. */
 const ID_LENGTH = 36;
+/** What names a row in a JSON column, among words and numbers of any kind: a UUID, or a file's hash. */
+const JSON_LENGTHS: readonly number[] = [ID_LENGTH, 64];
 
 type Row = Readonly<Record<string, unknown>>;
 type Link = {
@@ -176,10 +178,12 @@ type Table = {
 };
 type Marked = { readonly table: string; readonly id: string };
 
-/** Every text in a value read from a JSON column. */
+/** Every text in a value read from a JSON column that may name a row. */
 const textsIn = (value: unknown): string[] =>
   typeof value === "string"
-    ? [value]
+    ? JSON_LENGTHS.includes(value.length)
+      ? [value]
+      : []
     : typeof value === "object" && value !== null
       ? Object.values(value).flatMap(textsIn)
       : [];
@@ -264,13 +268,18 @@ const keepUsedSamples = (
     else at.add(table);
   }
 
-  const inSample = "IN (SELECT row_id FROM data_sample)";
+  // A search row's key is a small number, which a record's own text may be as well: nothing is
+  // named by the key of a row that is worked out.
+  const workedOut = [...tables.values()]
+    .filter(({ isWorkedOut }) => isWorkedOut)
+    .map(({ name }) => `'${name}'`);
+  const inSample = `IN (SELECT row_id FROM data_sample WHERE table_name NOT IN (${workedOut.join(", ")}))`;
   /** The rows of a table without the mark that name a marked one; `only` narrows them. */
   const leaning = ({ key, links, name }: Table, only: string): Row[] => {
     if (links.length === 0) return [];
     const named = links.map(({ column, isJson, isPlain }) =>
       isJson
-        ? `EXISTS (SELECT 1 FROM json_tree(t."${column}") j WHERE j.type = 'text' AND j.atom ${inSample})`
+        ? `EXISTS (SELECT 1 FROM json_tree(t."${column}") j WHERE j.type = 'text' AND length(j.atom) IN (${JSON_LENGTHS.join(", ")}) AND j.atom ${inSample})`
         : `${isPlain ? `length(t."${column}") = ${String(ID_LENGTH)} AND ` : ""}t."${column}" ${inSample}`
     );
     return db
@@ -281,15 +290,17 @@ const keepUsedSamples = (
       .all() as Row[];
   };
   const named = ({ links }: Table, row: Row): string[] =>
-    links.flatMap(({ column, isJson, isPlain }) => {
-      const value = row[column];
-      return typeof value !== "string" ||
-        (isPlain && value.length !== ID_LENGTH)
-        ? []
-        : isJson
-          ? textsIn(JSON.parse(value))
-          : [value];
-    });
+    links
+      .flatMap(({ column, isJson, isPlain }) => {
+        const value = row[column];
+        return typeof value !== "string" ||
+          (isPlain && value.length !== ID_LENGTH)
+          ? []
+          : isJson
+            ? textsIn(JSON.parse(value))
+            : [value];
+      })
+      .filter((id) => records.has(id));
 
   const kept: Marked[] = [];
   /** Takes the row's mark off, once; the rows it needs are looked at in their turn. */

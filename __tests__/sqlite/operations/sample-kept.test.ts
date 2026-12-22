@@ -14,6 +14,9 @@ const STAMPS =
 const text: ColumnSpec = { type: "text", nullable: true };
 const id: ColumnSpec = { type: "id", nullable: true };
 
+/** A row is named in a JSON column by a whole id only. */
+const OIL = "0193a3c4-7e21-7a3b-9c4d-000000000001";
+
 const shop = (keep?: SampleKeepOptions) => {
   const file = openOperationWorld();
   const { db, data } = file;
@@ -101,12 +104,12 @@ const shop = (keep?: SampleKeepOptions) => {
   put("shop_balance", { account_id: "a1", amount: "100" });
   put("shop_find", { row_id: "f1", contact_id: "c1", words: "ornek" });
   put("party_contact", { id: "c2", name: "Örnek iki" });
-  put("shop_item", { id: "i1", name: "Yağ" });
+  put("shop_item", { id: OIL, name: "Yağ" });
   put("shop_item", { id: "i2", name: "Süzgeç" });
   put("shop_job", {
     id: "j1",
     contact_id: "c1",
-    parts_json: '{"used":["i1"]}',
+    parts_json: JSON.stringify({ used: [OIL] }),
   });
   put("shop_job_line", { id: "l1", job_id: "j1", item_ref: "i2" });
   put("reminder_task", { id: "r1", subject_id: "c1" });
@@ -169,7 +172,7 @@ describe("keepUsedSamples (2.17)", () => {
       settle()
         .map(({ id: row }) => row)
         .sort()
-    ).toEqual(["a1", "a1", "c1", "f1", "i1", "i2", "j1", "l1"]);
+    ).toEqual(["a1", "a1", "c1", "f1", "i2", "j1", "l1", OIL].sort());
     // The second customer and the program's own reminder.
     expect(countSamples(db)).toEqual({ party_contact: 1, reminder_task: 1 });
   });
@@ -187,7 +190,7 @@ describe("keepUsedSamples (2.17)", () => {
     const uuid = "0193f0aa-0000-7000-8000-000000000001";
     const { settle, put } = shop();
     put("shop_item", { id: uuid, name: "Conta" });
-    put("shop_item", { id: "m1", name: "i1" }, false);
+    put("shop_item", { id: "m1", name: "i2" }, false);
     expect(settle()).toEqual([]);
     put("shop_item", { id: "m2", name: uuid }, false);
     expect(settle()).toEqual([{ table: "shop_item", id: uuid }]);
@@ -195,12 +198,33 @@ describe("keepUsedSamples (2.17)", () => {
 
   test("should find a use in a list and in a column that only names a row", () => {
     const { settle, put } = shop();
-    put("shop_job", { id: "m1", parts_json: '[{"item":"i1"},2,null]' }, false);
+    put(
+      "shop_job",
+      {
+        id: "m1",
+        parts_json: JSON.stringify([{ item: OIL, unit: "lt" }, 2, null]),
+      },
+      false
+    );
     put("shop_job_line", { id: "m2", item_ref: "i2" }, false);
     expect(settle()).toEqual([
-      { table: "shop_item", id: "i1" },
+      { table: "shop_item", id: OIL },
       { table: "shop_item", id: "i2" },
     ]);
+  });
+
+  test("should not take a number of the business's own for the key of a search row", () => {
+    const { settle, put } = shop();
+    const hash = "a".repeat(64);
+    put("attachment_file", { hash });
+    put("attachment_file_search_row", { rowid: "14", hash });
+    put(
+      "shop_job",
+      { id: "m1", parts_json: JSON.stringify({ carat: "14", kind: "i2" }) },
+      false
+    );
+    put("shop_job_line", { id: "m2", item_ref: "14" }, false);
+    expect(settle()).toEqual([]);
   });
 
   test("should let what the program wrote about the sample go with it", () => {
