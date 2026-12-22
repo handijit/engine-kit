@@ -29,9 +29,9 @@ const NO_ELECTRON = {
     "The package never imports Electron: the program's data process hosts the engine.",
 };
 
-const entry = (name, environment) => ({
+const entry = (name, environment, zod = "forbid") => ({
   environment,
-  zod: "forbid",
+  zod,
   restrict: [otherEntries(name), NO_ELECTRON],
 });
 
@@ -54,7 +54,7 @@ export default [
         ],
       },
       // The data process (Electron's utility process, or Node in a test): node:sqlite and files.
-      sqlite: entry("sqlite", "main"),
+      sqlite: entry("sqlite", "main", "allow"),
       // An engine's tests; pure, so a test runner of any kind loads it.
       testing: entry("testing", "shared"),
     },

@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-22
+
+### Added
+
+- What a zod schema refuses reaches the user in Turkish. `createEngineDataHost` sets it up, so no
+  engine has to; a sentence written in the schema still comes first, and `texts` replaces any
+  (`fieldTooShort`, `fieldLength`, `fieldTooBig`, `fieldTooSmall`, `fieldNotNegative`,
+  `fieldPositive`, `fieldInvalid`, `rowsTooFew`).
+
+### Changed
+
+- `zod` ^4.0.0 is a peer. Only `/sqlite` loads it.
+
 ## [2.10.0] - 2026-12-22
 
 ### Added

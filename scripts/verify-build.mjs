@@ -21,6 +21,7 @@ const ALLOWED = {
     "@handijitcom/data/sqlite",
     "@handijitcom/data/node",
     "@handijitcom/engine-kit",
+    "zod",
   ],
   // Pure as well: types of @handijitcom/data/sqlite only, which leave no import behind.
   testing: [],

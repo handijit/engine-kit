@@ -18,6 +18,16 @@ type EngineKitTexts = {
   fieldKind: (kind: string) => string;
   /** A text longer than the field takes. */
   fieldTooLong: (max: number) => string;
+  /** A text shorter than the field takes, and one that is not exactly as long as it must be. */
+  fieldTooShort: (min: number) => string;
+  fieldLength: (length: number) => string;
+  /** A number out of bounds that are not known in the user's unit, and one below zero's bound. */
+  fieldTooBig: string;
+  fieldTooSmall: string;
+  fieldNotNegative: string;
+  fieldPositive: string;
+  /** A value refused for any other reason. */
+  fieldInvalid: string;
   /** A number below the field's least value (as the user reads it). */
   fieldBelow: (min: string) => string;
   /** A number above the field's greatest value (as the user reads it). */
@@ -28,6 +38,8 @@ type EngineKitTexts = {
   rowsCell: (row: number, column: string, message: string) => string;
   /** A `rows` field given more rows than it keeps. */
   rowsTooMany: (max: number) => string;
+  /** Fewer rows given than are needed. */
+  rowsTooFew: (min: number) => string;
   /** A code or a unique field another live record has. */
   valueTaken: string;
   /** A reference to a record that is not there or is deleted. */
@@ -86,6 +98,15 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   fieldKind: (kind: string): string => `Bu alana ${kind} girin.`,
   fieldTooLong: (max: number): string =>
     `En çok ${formatCount(max)} karakter girin.`,
+  fieldTooShort: (min: number): string =>
+    `En az ${formatCount(min)} karakter girin.`,
+  fieldLength: (length: number): string =>
+    `Tam ${formatCount(length)} karakter girin.`,
+  fieldTooBig: "Bu değer çok büyük. Daha küçük bir değer girin.",
+  fieldTooSmall: "Bu değer çok küçük. Daha büyük bir değer girin.",
+  fieldNotNegative: "Sıfır ya da daha büyük bir değer girin.",
+  fieldPositive: "Sıfırdan büyük bir değer girin.",
+  fieldInvalid: "Geçerli bir değer girin.",
   fieldBelow: (min: string): string => `En az ${min} girin.`,
   fieldAbove: (max: string): string => `En çok ${max} girin.`,
   fieldUnknown: "Bu alan burada değiştirilemez.",
@@ -93,6 +114,7 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
     `${formatCount(row)}. satır, ${column}: ${message}`,
   rowsTooMany: (max: number): string =>
     `En çok ${formatCount(max)} satır girin.`,
+  rowsTooFew: (min: number): string => `En az ${formatCount(min)} satır girin.`,
   valueTaken: "Bu değer başka bir kayıtta kullanılıyor. Başka bir değer girin.",
   refMissing: "Seçilen kayıt bulunamadı ya da silinmiş. Başka bir kayıt seçin.",
   recordNotFound:

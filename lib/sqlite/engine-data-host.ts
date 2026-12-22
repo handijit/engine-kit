@@ -41,6 +41,7 @@ import {
 } from "./engine-modules";
 import type { EngineModule } from "./engine-modules";
 import type { RecordImportStep } from "./records/record-import";
+import { sayInputFaults } from "./input-sentences";
 import { recordModuleStep } from "./records/record-module-step";
 import { recordOps } from "./records/record-ops";
 import { createRecordRepository } from "./records/record-repository";
@@ -221,6 +222,7 @@ const tableExists = (db: Database, table: string): boolean =>
  * a repository for each record and the operation table: every record's channels (each input
  * read by its channel's schema first), the company's (`COMPANY_CHANNELS`), the engine's
  * hand-written operations and the sector's.
+ * What a zod schema refuses is said in the package's sentences (`texts`), not in zod's English.
  * With `attachments`, a backup's snapshot names the files the data refers to.
  *
  * The file's schema version counts the steps of the chain, so a step added to a module is a
@@ -244,6 +246,7 @@ const createEngineDataHost = ({
   onRestored,
   texts,
 }: EngineDataHostOptions): DataHost => {
+  sayInputFaults(texts);
   const chain = [...modules, ...(sector?.modules ?? [])];
   const ids = new Set<string>();
   for (const record of records) {

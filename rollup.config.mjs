@@ -11,6 +11,7 @@ const PEERS = [
   "@handijitcom/date",
   "@handijitcom/decimal",
   "@handijitcom/tr",
+  "zod",
 ];
 
 // The peers (and their entries), Node's own modules and this package's entries are never
