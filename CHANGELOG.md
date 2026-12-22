@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-22
+
+### Fixed
+
+- `createEngineDataHost({ attachments })`: a backup carries attachments of every type. Only JPEG, PNG,
+  WebP and PDF went in; a Word, Excel, text or XML file was left out without a word.
+
 ## [2.4.0] - 2026-12-22
 
 ### Added

@@ -90,6 +90,13 @@ type SectorData = {
   readonly operations?: (world: EngineWorld) => EngineOperations;
 };
 
+/**
+ * A stored file's name of any type. data's own check knows only images and PDF, so an engine's
+ * other documents would be left out of every backup without a word.
+ */
+const isPlainFileName = (name: string): boolean =>
+  /^[a-z0-9-]+\.[a-z0-9]{1,8}$/.test(name);
+
 /** Options of `createEngineDataHost`. */
 type EngineDataHostOptions = {
   /** The engine (`ENGINE`): its catalog short name (the file `<name>.db`) and its tables' prefix. */
@@ -116,7 +123,8 @@ type EngineDataHostOptions = {
    * The attachment file names the data refers to (`attachmentFileNames(db.raw)` of
    * `@handijitcom/domain-attachment/sqlite`), read from the file a backup copies: a backup's
    * snapshot (`copy-to`) then names them, and `createBackupService` packs them with the
-   * database. Default none.
+   * database, whatever their type: only a name that is not a plain `<name>.<extension>` (a path) is
+   * passed over. Default none.
    */
   attachments?: (db: Database) => readonly string[];
   /**
@@ -354,7 +362,9 @@ const createEngineDataHost = ({
       ),
     }),
     emptySummary: { counts: {} },
-    ...(attachments === undefined ? {} : { attachments }),
+    ...(attachments === undefined
+      ? {}
+      : { attachments, isSafeAttachment: isPlainFileName }),
     ...(encrypted === undefined ? {} : { encrypted }),
     ...(onRestored === undefined ? {} : { onRestored }),
     ...(now === undefined ? {} : { now }),

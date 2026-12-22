@@ -344,8 +344,9 @@ describe("createEngineDataHost", () => {
     sectorTaken.close();
   });
 
-  test("should name the data's attachments in a backup's snapshot", () => {
+  test("should name the data's attachments of every type in a backup's snapshot", () => {
     const file = `${"a".repeat(64)}.png`;
+    const sheet = `${"b".repeat(64)}.xlsx`;
     const seen: EngineWorld[] = [];
     const host = createEngineDataHost({
       engine: ENGINE,
@@ -360,18 +361,22 @@ describe("createEngineDataHost", () => {
           db.prepare("SELECT name FROM demo_category").all() as {
             name: string;
           }[]
-        ).map((row) => (row.name === "Görsel" ? file : "../dışarı")),
+        ).map(
+          ({ name }) =>
+            ({ Görsel: file, Belge: sheet })[name] ?? "../dışarı.png"
+        ),
     });
     const { ask, op, data } = open(host);
     op("category:save", { name: "Görsel" });
+    op("category:save", { name: "Belge" });
     op("category:save", { name: "Kaçak" });
     expect(ask({ type: "attachments" })).toMatchObject({
       ok: true,
-      result: [file],
+      result: [file, sheet],
     });
     expect(
       ask({ type: "copy-to", path: join(data, "kopya.db") })
-    ).toMatchObject({ ok: true, result: { attachments: [file] } });
+    ).toMatchObject({ ok: true, result: { attachments: [file, sheet] } });
     expect(seen[0]?.serviceImports.get(1)).toBeUndefined();
     host.close();
     const plain = createEngineDataHost({
