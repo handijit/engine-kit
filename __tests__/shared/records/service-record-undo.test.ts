@@ -37,7 +37,10 @@ const ACCOUNT = defineRecord({
   import: { key: "name" },
 });
 
-const openWorld = ({ undoInsert = true }: { undoInsert?: boolean } = {}) => {
+const openWorld = ({
+  undoInsert = true,
+  record = ACCOUNT,
+}: { undoInsert?: boolean; record?: typeof ACCOUNT } = {}) => {
   const cards = new Map<string, { version: number; name: string }>();
   const movements = new Map<string, { opening: number; sales: number }>();
   const queries: RecordServiceQuery[] = [];
@@ -117,7 +120,7 @@ const openWorld = ({ undoInsert = true }: { undoInsert?: boolean } = {}) => {
     }
   };
   const events: string[] = [];
-  const ops = serviceRecordOps(ACCOUNT, service, {
+  const ops = serviceRecordOps(record, service, {
     track: (_label, work) => work(),
     transaction,
     emit: (event, row) => events.push(`${event} ${String(row["name"])}`),
@@ -254,5 +257,45 @@ describe("a list's order", () => {
     expect(() =>
       world.call("list", { sort: { field: "yok", direction: "asc" } })
     ).toThrow(expect.objectContaining({ code: "INVALID" }));
+  });
+});
+
+describe("a definition's rules over a service", () => {
+  const LIMITED = defineRecord({
+    ...ACCOUNT,
+    rules: (row, { isNew, previous }) =>
+      Number(row.opening_balance ?? 0) > 100
+        ? [
+            {
+              field: "opening_balance",
+              message: isNew ? "Yeni" : `Önce ${String(previous?.name)}`,
+            },
+          ]
+        : [],
+  });
+
+  test("should refuse a save and an import's row before the service sees it", () => {
+    const { call, cards } = openWorld({ record: LIMITED });
+    const save = (input: object) => call("save", input);
+    expect(save({ name: "Ali", opening_balance: 101 })).toMatchObject({
+      ok: false,
+      code: "INVALID",
+      fields: [{ field: "opening_balance", message: "Yeni" }],
+    });
+    expect(cards.size).toBe(0);
+    expect(save({ name: "Ali", opening_balance: 50 })).toMatchObject({
+      ok: true,
+    });
+    const [id, card] = [...cards][0] as [string, { version: number }];
+    expect(
+      save({ id, version: card.version, opening_balance: 500 })
+    ).toMatchObject({ fields: [{ message: "Önce Ali" }] });
+    expect(
+      call("import-preview", {
+        fileName: "a.xlsx",
+        rows: [["Veli", "900"]],
+        mapping: { name: 0, opening_balance: 1 },
+      })
+    ).toMatchObject({ errorCount: 1, createCount: 0 });
   });
 });

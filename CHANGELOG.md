@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-22
+
+### Fixed
+
+- `serviceRecordOps` never ran a definition's `rules`: a record kept by a domain package or an
+  engine's service was saved, and imported, against its own rule. Both now refuse with the
+  rule's fields (`INVALID`) before the service is called, as a repository's record does.
+
 ## [2.3.0] - 2026-12-22
 
 ### Added

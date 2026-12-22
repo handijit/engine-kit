@@ -14,7 +14,9 @@ import type {
   RecordSort,
   RecordVersion,
   TextRef,
+  RowOf,
 } from "../../types/records";
+import { draftRow } from "./draft-row";
 import type { CheckedQuery } from "./record-schemas";
 import { recordChannelNames, recordChannels } from "./record-channels";
 import type { RecordAction } from "./record-channels";
@@ -203,7 +205,8 @@ const offsetOf = (cursor: string | null): number => {
  * an import's undo answer their result and throw a refusal; the other actions answer
  * `{ ok: true, … }` or the refusal (`refusalOf`: a data code such as `VERSION_CONFLICT` passes
  * as it is; a foreign key still pointing at the record is `CONFLICT`); a module turned off
- * refuses each as `ENGINE_MODULE_OFF`. A write is one undo step and raises its event in its
+ * refuses each as `ENGINE_MODULE_OFF`. A save and an import's row pass the definition's `rules`
+ * before the service sees them. A write is one undo step and raises its event in its
  * transaction.
  *
  * The export and the import run engine-kit's own cell rules as a repository's do
@@ -261,6 +264,24 @@ const serviceRecordOps = <F extends FieldMap>(
         details: { reason: "recordNotFound" },
       });
     return row;
+  };
+  /** A save the definition's own `rules` pass, over the row as it will be. */
+  const written = (
+    save: RecordServiceSave,
+    previous: RecordServiceRow | null
+  ): string => {
+    const issues =
+      record.rules?.(
+        (previous === null
+          ? draftRow(record.fields, save.values)
+          : { ...previous, ...save.values }) as RowOf,
+        { isNew: previous === null, previous: previous as RowOf | null }
+      ) ?? [];
+    if (issues.length > 0)
+      throw new EngineError(sentences.invalidInput, "INVALID", {
+        fields: [...issues],
+      });
+    return service.save(save, previous);
   };
   const raise = (event: RecordServiceEvent, row: RecordServiceRow): void =>
     emit?.(event, row);
@@ -381,7 +402,7 @@ const serviceRecordOps = <F extends FieldMap>(
           write: (row, previous, values) => {
             // Read whole: a list's row may leave out a field the undo has to put back.
             const before = previous === null ? null : required(previous.id);
-            const id = service.save(
+            const id = written(
               {
                 id: before?.id ?? null,
                 version: before?.version ?? null,
@@ -488,7 +509,7 @@ const serviceRecordOps = <F extends FieldMap>(
         titleOf({ ...previous, ...checked.values })
       );
       return track(label, () => {
-        const id = service.save(
+        const id = written(
           { id: checked.id, version: checked.version, values: checked.values },
           previous
         );

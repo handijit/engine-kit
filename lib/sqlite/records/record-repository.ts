@@ -20,6 +20,7 @@ import {
   checkRecordInput,
   checkRecordQuery,
   columnValues,
+  draftRow,
   ENGINE_KIT_TEXTS,
   EngineError,
   recordColumns,
@@ -323,28 +324,6 @@ const createRecordRepository = <
     return filled;
   };
 
-  /** The row a new record will be, for its rule: no id or version yet. */
-  const draftRow = (
-    values: Readonly<Record<string, StoredValue>>
-  ): RowOf<F> => {
-    const row: Record<string, unknown> = {
-      id: "",
-      version: 0,
-      created_at: "",
-      updated_at: "",
-      deleted_at: null,
-    };
-    for (const [name, field] of Object.entries(fields))
-      row[name] =
-        ownValue(values, name) ??
-        (field.kind === "boolean"
-          ? false
-          : field.kind === "ref-list" || field.kind === "rows"
-            ? []
-            : null);
-    return row as RowOf<F>;
-  };
-
   /** Adds a record whose values are checked; the caller has opened the transaction. */
   const insert = (
     values: Readonly<Record<string, StoredValue>>,
@@ -359,7 +338,7 @@ const createRecordRepository = <
       });
     const issues = [
       ...refIssues(filled),
-      ...ruleIssues(draftRow(filled), null),
+      ...ruleIssues(draftRow(fields, filled) as RowOf<F>, null),
     ];
     if (issues.length > 0) invalid(issues);
     return toRow(target.insert(columnValues(columns, filled)));

@@ -106,6 +106,7 @@ import type {
   RecordColumn,
   RecordColumnRole,
 } from "./shared/records/record-columns";
+import { draftRow } from "./shared/records/draft-row";
 import {
   checkRecordQuery,
   recordSchemas,
@@ -232,6 +233,7 @@ export {
   checkRecordQuery,
   checkSectorSettings,
   columnValues,
+  draftRow,
   composeSector,
   createEventBus,
   createOpCaller,

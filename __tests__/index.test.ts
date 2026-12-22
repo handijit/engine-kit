@@ -36,6 +36,7 @@ const PURE_EXPORTS = [
   "defineRecord",
   "defineSector",
   "done",
+  "draftRow",
   "COMPANY_CHANNELS",
   "ENGINE_KIT_TEXTS",
   "EngineError",
