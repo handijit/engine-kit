@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-22
+
+### Added
+
+- `createEngineDataHost({ encrypted, onRestored })`: an engine whose file is encrypted on the disk, and
+  the records a restored backup brought back, to be destroyed again. Without them nothing changes.
+- `EngineWorld.writeCopy()`: a disposal's last step in an encrypted file (`afterPurge`).
+
+### Changed
+
+- `@handijitcom/data` 2.10 or later.
+
 ## [2.3.1] - 2026-12-22
 
 ### Fixed

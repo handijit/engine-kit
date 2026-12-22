@@ -1,13 +1,15 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { DataHost } from "@handijitcom/data/node";
-import type { DataReply, DataRequest } from "@handijitcom/data";
+import { createDataKey } from "@handijitcom/data/node";
+import type { DataHost, RestoredData } from "@handijitcom/data/node";
+import { purgeRecord } from "@handijitcom/data/sqlite";
+import type { DataKey, DataReply, DataRequest } from "@handijitcom/data";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { defineRecord } from "../../lib/index";
+import { defineRecord, recordTable } from "../../lib/index";
 import {
   createEngineDataHost,
   createSettingStore,
@@ -39,7 +41,7 @@ const folder = (): string => {
 };
 
 /** A host opened on a fresh data folder, with a caller of its `op` requests. */
-const open = (host: DataHost, data = folder()) => {
+const open = (host: DataHost, data = folder(), dataKey?: DataKey) => {
   let id = 0;
   const ask = (request: DataRequest): DataReply => {
     id += 1;
@@ -49,6 +51,7 @@ const open = (host: DataHost, data = folder()) => {
     type: "init",
     dataDirectory: join(data, "veri"),
     backupDirectory: join(data, "yedek"),
+    ...(dataKey === undefined ? {} : { dataKey }),
   });
   const op = (channel: string, input?: unknown): unknown => {
     const reply = ask({ type: "op", channel, input, actorId: 7 });
@@ -140,6 +143,56 @@ describe("createEngineDataHost", () => {
     expect(op("products:list", {})).toMatchObject({ total: 0 });
     expect(read()).toMatchObject({ value: { "demo.on": { value: null } } });
     host.close();
+  });
+
+  test("should keep an encrypted file, and destroy again after a restore", () => {
+    const { dataKey } = createDataKey();
+    const told: RestoredData[] = [];
+    const make = () =>
+      createEngineDataHost({
+        engine: ENGINE,
+        modules: [MODULE],
+        records: [CATEGORY, PRODUCT],
+        encrypted: true,
+        operations: ({ context, writeCopy }) => ({
+          "demo:destroy": (input) => {
+            purgeRecord(context.data, {
+              table: recordTable(PRODUCT, ENGINE.prefix),
+              id: input as string,
+            });
+            writeCopy();
+          },
+        }),
+        onRestored: (engine, restored) => {
+          told.push(restored);
+          for (const { id } of restored.destroyed)
+            engine.ops["demo:destroy"]?.(id);
+        },
+      });
+    const plain = make();
+    expect(open(plain).init).toMatchObject({
+      ok: false,
+      error: { code: "ENCRYPTION_KEY_MISSING" },
+    });
+    const host = make();
+    const { op, ask, data, init } = open(host, folder(), dataKey);
+    expect(init.ok).toBe(true);
+    const { row } = op("products:save", { code: "A1", name: "Ayran" }) as {
+      row: { id: string };
+    };
+    const path = join(data, "yedek.db");
+    expect(ask({ type: "copy-to", path }).ok).toBe(true);
+    op("demo:destroy", row.id);
+    expect(ask({ type: "replace-with", path }).ok).toBe(true);
+    expect(told).toMatchObject([
+      { complete: true, destroyed: [{ id: row.id, anonymized: null }] },
+    ]);
+    expect(op("products:list", {})).toMatchObject({ total: 0 });
+    host.close();
+    for (const name of readdirSync(join(data, "veri")))
+      expect(
+        readFileSync(join(data, "veri", name)).toString("latin1")
+      ).not.toMatch(/Ayran|SQLite format/);
   });
 
   test("should read each input by its channel's schema before the operation runs", () => {

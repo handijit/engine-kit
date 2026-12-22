@@ -4,7 +4,12 @@ import {
   importBatchTableSql,
 } from "@handijitcom/data/node";
 import type { ImportBatchStore, TableDefinition } from "@handijitcom/data";
-import type { Database, DataHost } from "@handijitcom/data/node";
+import type {
+  Database,
+  DataEngine,
+  DataHost,
+  RestoredData,
+} from "@handijitcom/data/node";
 import { createUndoStack } from "@handijitcom/data/sqlite";
 import type { UndoStack } from "@handijitcom/data/sqlite";
 import {
@@ -69,6 +74,12 @@ type EngineWorld = {
    * from it (their `ops`) when they run.
    */
   readonly ops: EngineOperations;
+  /**
+   * Writes an encrypted file whole now, so that nothing of destroyed records is left in it: give
+   * it to `createPrivacyService` as `afterPurge`. Outside a transaction; it has reached the disk
+   * when it returns, and throws when it could not. A plain file: nothing to do.
+   */
+  readonly writeCopy: () => void;
 };
 
 /** A sector package's data part (`src/sector/data.ts`): its tables and its own operations. */
@@ -108,6 +119,17 @@ type EngineDataHostOptions = {
    * database. Default none.
    */
   attachments?: (db: Database) => readonly string[];
+  /**
+   * The data file is encrypted (a health program): `init` must then carry a `dataKey`, which
+   * app-kit's `startProgram({ encryption })` gives. Default false: a plain SQLite file.
+   */
+  encrypted?: boolean;
+  /**
+   * The data was restored from a backup: destroy again what `destroyed` names, through the
+   * engine's own operations (`engine.ops[channel](input)`). Asked again at the next start until
+   * it returns.
+   */
+  onRestored?: (engine: DataEngine, restored: RestoredData) => void;
   texts?: Partial<EngineKitTexts>;
 };
 
@@ -204,6 +226,8 @@ const createEngineDataHost = ({
   timeZone,
   now,
   attachments,
+  encrypted,
+  onRestored,
   texts,
 }: EngineDataHostOptions): DataHost => {
   const chain = [...modules, ...(sector?.modules ?? [])];
@@ -233,7 +257,7 @@ const createEngineDataHost = ({
   return createDataHost<EngineDataSummary>({
     databaseFile,
     migrations,
-    createEngine: ({ db, actor }) => {
+    createEngine: ({ db, actor, writeCopy }) => {
       migrateModules(db.raw, chain, { transaction: db.transaction });
       const context = createEngineContext(db.raw, {
         transaction: db.transaction,
@@ -279,6 +303,7 @@ const createEngineDataHost = ({
         repositories,
         serviceImports: createImportBatchStore<RecordServiceImportStep>(db),
         ops,
+        writeCopy,
       };
       // Every engine's company (COMPANY_CHANNELS, 1.9): the file set up as the registry's
       // company before the first window, and Ayarlar > Firma.
@@ -330,6 +355,8 @@ const createEngineDataHost = ({
     }),
     emptySummary: { counts: {} },
     ...(attachments === undefined ? {} : { attachments }),
+    ...(encrypted === undefined ? {} : { encrypted }),
+    ...(onRestored === undefined ? {} : { onRestored }),
     ...(now === undefined ? {} : { now }),
   });
 };

@@ -102,7 +102,7 @@ const engine = (overrides: Record<string, unknown> = {}) => ({
   points: {
     reports: [{ id: "satis-ozet" }, { id: "sms-raporu" }],
     tourStops: [{ id: "giris" }],
-  } satisfies Points,
+  } as Points,
   terms: { product: "Ürün", customer: "Müşteri" },
   ...overrides,
 });
