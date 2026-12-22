@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-22
+
+### Added
+
+- `/sqlite`: `column` and `defineSchema(prefix, tables)`: the columns every engine wrote for itself, and the
+  migration step and declarations made from one description of a table. The SQL is what the engines' own
+  `sqlOf` made, letter for letter.
+
 ## [2.8.0] - 2026-12-22
 
 ### Added

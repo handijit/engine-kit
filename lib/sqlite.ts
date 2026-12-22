@@ -103,12 +103,16 @@ import type {
   TransferImportKind,
   TransferOpsOptions,
 } from "./sqlite/operations/transfer-ops";
+import { column, defineSchema } from "./sqlite/schema";
+import type { EngineSchema, SchemaColumn, SchemaTable } from "./sqlite/schema";
 import { allOf, inClause, readPage, searchClause } from "./sqlite/read";
 import type { Clause } from "./sqlite/read";
 import { fieldOf, textOf } from "./sqlite/values";
 
 export {
   allOf,
+  column,
+  defineSchema,
   companyLetterhead,
   createCompanyClock,
   createDailyCounter,
@@ -142,6 +146,9 @@ export {
   setAsideTables,
 };
 export type {
+  EngineSchema,
+  SchemaColumn,
+  SchemaTable,
   AnyOperationSpec,
   Clause,
   ClearedSample,

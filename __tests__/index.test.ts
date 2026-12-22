@@ -77,6 +77,8 @@ const SQLITE_EXPORTS = [
   "createCompanyClock",
   "createDailyCounter",
   "createSettingStore",
+  "defineSchema",
+  "column",
   "fieldOf",
   "firstRunOps",
   "inClause",
