@@ -80,6 +80,10 @@ import type {
   SampleScript,
   SampleScriptContext,
 } from "./sqlite/operations/sample-ops";
+import type {
+  SampleKeepOptions,
+  SamplePart,
+} from "./sqlite/operations/sample-kept";
 import { searchOps } from "./sqlite/operations/search-ops";
 import type {
   ScanRoute,
@@ -187,7 +191,9 @@ export type {
   OperationTable,
   OperationWorld,
   SampleCall,
+  SampleKeepOptions,
   SampleOpsOptions,
+  SamplePart,
   SampleScript,
   SampleScriptContext,
   ScanRoute,

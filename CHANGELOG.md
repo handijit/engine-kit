@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-22
+
+### Changed
+
+- `sample.clear` no longer refuses a sample the business has used: a sample record that a row of its
+  own leans on (the customer it opened a job for, the till its money is in) stays, whole with its
+  parts and with what it stands on in turn, and is the business's from then on; the rest goes. It
+  answers `{ rows, kept }`, `kept` when any stay. A link is any column, or a text in a JSON column,
+  that names a sample row; a plain text column names one only by a whole UUID. `keep: { parts, followers, loose }` adds an engine's own tables to the
+  shared packages'; `afterClear` is told `keptIds` and rebuilds the balances. An engine that takes
+  the marks off by itself before the clearing goes on as it did. Only a table the registry does not
+  know still refuses it (`sampleUsed`).
+
 ## [2.16.0] - 2026-12-22
 
 ### Added

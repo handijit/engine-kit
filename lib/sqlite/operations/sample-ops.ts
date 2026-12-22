@@ -16,6 +16,8 @@ import {
 import type { CompanyClock } from "./company-clock";
 import { noInput, sentencesOf } from "./operation-inputs";
 import { operation, operationTable } from "./operation-table";
+import { keepUsedSamples } from "./sample-kept";
+import type { SampleKeepOptions } from "./sample-kept";
 import type { OperationTable, OperationWorld } from "./operation-table";
 
 /**
@@ -49,10 +51,12 @@ type SampleScript<Extra extends object = object> = (
   context: SampleScriptContext & Extra
 ) => void;
 
-/** The sample rows a clearing removed (`SampleOpsOptions.afterClear`). */
+/** The sample rows a clearing removed and left (`SampleOpsOptions.afterClear`). */
 type ClearedSample = {
   /** The keys of the removed sample rows of a table (`product_variant`); empty when none. */
   readonly rowIds: (table: string) => readonly string[];
+  /** The keys of the sample rows of a table that stay: a record of the business's own needs them. */
+  readonly keptIds: (table: string) => readonly string[];
 };
 
 /** Options of `sampleOps`. */
@@ -78,8 +82,14 @@ type SampleOpsOptions<Extra extends object = object> = {
    */
   readonly alsoCleared?: () => Readonly<Record<string, readonly string[]>>;
   /**
+   * What the engine's own tables add to how a clearing tells what stays (2.17): a sample record a row
+   * of the business's own leans on stays, whole with its parts. The shared packages' are known.
+   */
+  readonly keep?: SampleKeepOptions;
+  /**
    * Puts right what no mark covers once the rows are gone, in the same transaction: a derived
-   * table keyed by several columns (a stock's balances) built again from its ledger.
+   * table keyed by several columns (a stock's balances) built again from its ledger, and the
+   * balances of the accounts that stay.
    */
   readonly afterClear?: (cleared: ClearedSample) => void;
   /** The module the operations belong to. Default `sample`. */
@@ -118,12 +128,14 @@ const isCounted = ({ class: kind, name, columns }: TableDefinition): boolean =>
 
 /**
  * The sample data's operations (ORTAK §11): `sample.load` runs the program's script in one
- * transaction and marks every row it wrote, `sample.clear` removes exactly those rows. The
+ * transaction and marks every row it wrote, `sample.clear` removes those rows but for what a row
+ * of the business's own leans on, which stays whole and is the business's from then on (2.17): it
+ * answers `{ rows, kept? }`, the records removed and, when any, left. The
  * `rows` each answers, and `sample.status`, count the records among them: the number series, a
  * derived total or a setting the script left goes with the sample too, but nobody entered it. A
  * script an operation refuses is `BLOCKED` (`sampleRefused` followed by the operation's own sentence;
- * its channel and code in `details`) and leaves nothing behind. A sample a record of the user's own
- * leans on (their client in a sample hour) stays whole: `CONFLICT`, `sampleUsed`.
+ * its channel and code in `details`) and leaves nothing behind. A link the clearing does not know
+ * (a table the registry lacks) still refuses it whole: `CONFLICT`, `sampleUsed`.
  */
 const sampleOps = <Extra extends object = object>(
   world: OperationWorld,
@@ -136,6 +148,7 @@ const sampleOps = <Extra extends object = object>(
     undo,
     extra,
     alsoCleared,
+    keep,
     afterClear,
     module = "sample",
     channels,
@@ -228,9 +241,11 @@ const sampleOps = <Extra extends object = object>(
       input: noInput(world.texts),
       write: true,
       run: () => {
-        const rows = total();
+        const loaded = total();
         for (const [name, ids] of Object.entries(alsoCleared?.() ?? {}))
           markSample(data, name, ids);
+        const left = keepUsedSamples(data, registry, keep);
+        const kept = left.filter(({ table }) => counted.has(table)).length;
         const marked = data.db
           .prepare("SELECT table_name, row_id FROM data_sample")
           .all() as { table_name: string; row_id: string }[];
@@ -240,9 +255,14 @@ const sampleOps = <Extra extends object = object>(
             marked
               .filter((mark) => mark.table_name === table)
               .map((mark) => mark.row_id),
+          keptIds: (table) =>
+            left.filter((row) => row.table === table).map(({ id }) => id),
         });
         undo.clear();
-        return { rows };
+        return {
+          rows: Math.max(loaded - kept, 0),
+          ...(kept === 0 ? {} : { kept }),
+        };
       },
     }),
   });
