@@ -40,6 +40,8 @@ type RecordServiceQuery = {
   readonly sort: RecordSort;
   readonly offset: number;
   readonly limit: number;
+  /** 2.14: where the count may stop (`readPage`); a service that counts whole answers `total`. */
+  readonly countLimit?: number;
 };
 
 /** A save as `checkRecordInput` read it. */
@@ -62,6 +64,8 @@ type RecordService = {
   readonly list: (query: RecordServiceQuery) => {
     readonly rows: readonly RecordServiceRow[];
     readonly total: number;
+    /** 2.14: the count stopped at `countLimit`: there are more than `total`. */
+    readonly isTotalCapped?: boolean;
   };
   /** A live record, or null. */
   readonly get: (id: string) => RecordServiceRow | null;
@@ -414,6 +418,7 @@ const serviceRecordOps = <F extends FieldMap>(
           ...(batches === undefined ? {} : { batches }),
           owner: `serviceRecordOps(${record.id})`,
           ...(text === undefined ? {} : { text }),
+          ...(timeZone === undefined ? {} : { timeZone }),
           ...(texts === undefined ? {} : { texts }),
           refFinder: (field) => {
             const owner = refs?.(field.record);
@@ -526,12 +531,25 @@ const serviceRecordOps = <F extends FieldMap>(
         sort: query.sort,
         offset,
         limit: query.limit,
+        ...(query.countLimit === undefined
+          ? {}
+          : { countLimit: query.countLimit }),
       });
       const next = offset + page.rows.length;
+      const isCapped = page.isTotalCapped === true;
       return {
         rows: page.rows,
-        nextCursor: next < page.total ? String(next) : null,
+        // A capped count says nothing of the end: a full page may be followed by another. A service
+        // built over another one may lose the flag; its count then stands at the limit.
+        nextCursor: (
+          isCapped || page.total === query.countLimit
+            ? page.rows.length === query.limit
+            : next < page.total
+        )
+          ? String(next)
+          : null,
         total: page.total,
+        ...(isCapped ? { isTotalCapped: true } : {}),
       };
     },
     [names.get as string]: (id: string) => ({ ok: true, row: required(id) }),

@@ -53,6 +53,7 @@ import type {
 } from "@handijitcom/engine-kit";
 
 import type { EngineContext } from "../engine-context";
+import { countRows } from "../read";
 import { createRecordImport } from "./record-import";
 import type { RecordImportStep } from "./record-import";
 import { filterSql, pageSql } from "./record-query";
@@ -575,7 +576,6 @@ const createRecordRepository = <
     const checked = checkedQuery(query);
     const { where, params } = filterSql(record, checked);
     const page = pageSql(record, checked, sentences);
-    const total = store.count({ where, params, deleted: checked.deleted });
     const rows = store.list({
       where: page.after === null ? where : `${where} AND ${page.after.where}`,
       params: page.after === null ? params : [...params, ...page.after.params],
@@ -585,12 +585,22 @@ const createRecordRepository = <
     });
     const more = rows.length > checked.limit;
     const shown = more ? rows.slice(0, checked.limit) : rows;
+    // The first page that is the whole list says the count by itself.
+    const counted =
+      more || checked.cursor !== null
+        ? countRows(
+            context.db,
+            `${tableName} WHERE deleted_at IS ${checked.deleted === "only" ? "NOT NULL" : "NULL"} AND (${where})`,
+            params,
+            checked.countLimit
+          )
+        : { total: shown.length };
     return {
       rows: shown.map(toRow),
       nextCursor: more
         ? page.cursorOf(shown.at(-1) as Record<string, unknown>)
         : null,
-      total,
+      ...counted,
     };
   };
 
@@ -683,6 +693,7 @@ const createRecordRepository = <
     columns,
     prefix,
     sentences,
+    timeZone,
     show,
     ...(batches === undefined ? {} : { batches }),
     get: (id) => get(id) as RowOf,

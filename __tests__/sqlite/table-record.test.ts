@@ -125,6 +125,10 @@ describe("tableRecord", () => {
       total: 3,
       rows: [{ name: "Ada", active: false }],
     });
+    expect(owner.list({ ...QUERY, limit: 1, countLimit: 2 })).toMatchObject({
+      total: 2,
+      isTotalCapped: true,
+    });
   });
 
   test("should save, find by an indexed key, remove and bring back", () => {

@@ -1,9 +1,13 @@
-import { isServiceError, suggestMapping } from "@handijitcom/data";
+import { isServiceError, newId, suggestMapping } from "@handijitcom/data";
 import type { WireCell } from "@handijitcom/data";
 import { readSpreadsheet, writeCsv, writeXlsx } from "@handijitcom/data/sheet";
 import { describe, expect, test } from "vitest";
 
-import { recordImportFields } from "../../../lib/index";
+import {
+  defineRecord,
+  recordImportCore,
+  recordImportFields,
+} from "../../../lib/index";
 import { openRecordWorld, PREFIX, PRODUCT } from "../../support/records";
 
 /** Cells as they cross a process boundary: a date as its ISO day. */
@@ -161,6 +165,64 @@ describe("record import: preview", () => {
       "name",
       undefined,
       "barcode",
+    ]);
+  });
+
+  test("should take a must-have field's default for an empty cell, and keep a stored one", () => {
+    const record = defineRecord({
+      id: "visitor",
+      module: "stok",
+      class: "main",
+      terms: { one: "visitor", many: "visitor.plural" },
+      fields: {
+        code: { kind: "code", label: "Kod", required: true },
+        side: {
+          kind: "choice",
+          label: "Durum",
+          required: true,
+          default: "in",
+          options: [
+            { value: "in", label: "İçeride" },
+            { value: "out", label: "Dışarıda" },
+          ],
+        },
+      },
+      title: "code",
+      list: {
+        columns: [{ field: "code" }],
+        defaultSort: { field: "code", direction: "asc" },
+      },
+      import: { key: "code" },
+    });
+    const stored = { id: newId(), version: 1 };
+    const written: Readonly<Record<string, unknown>>[] = [];
+    const core = recordImportCore({
+      record,
+      transaction: (work) => work(),
+      owner: "test",
+      refFinder: () => () => null,
+      existing: (_key, value) => (value === "B" ? stored : null),
+      write: (_row, _previous, values) => {
+        written.push(values);
+        return { id: newId(), step: null };
+      },
+      takeBack: () => ({ done: 0, skipped: [] }),
+    });
+    expect(
+      core.preview({
+        fileName: "a.csv",
+        mapping: { code: 0, side: 1 },
+        rows: [
+          ["A", null],
+          ["B", " "],
+          ["C", "Dışarıda"],
+        ],
+      })
+    ).toMatchObject({ createCount: 2, updateCount: 1, errorCount: 0 });
+    expect(written).toEqual([
+      { code: "A", side: "in" },
+      { code: "B" },
+      { code: "C", side: "out" },
     ]);
   });
 

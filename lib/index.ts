@@ -110,6 +110,7 @@ import type {
 import { draftRow } from "./shared/records/draft-row";
 import {
   checkRecordQuery,
+  LIST_COUNT_LIMIT,
   recordSchemas,
 } from "./shared/records/record-schemas";
 import type {
@@ -235,6 +236,7 @@ export {
   checkRecordInput,
   isFieldVisible,
   checkRecordQuery,
+  LIST_COUNT_LIMIT,
   checkSectorSettings,
   columnValues,
   draftRow,

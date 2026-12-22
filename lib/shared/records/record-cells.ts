@@ -1,7 +1,11 @@
-import { searchText } from "@handijitcom/data";
+import { isCalendarDate, searchText } from "@handijitcom/data";
 import type { WireCell } from "@handijitcom/data";
 import { fromNumber, parseDecimalText, toNumber } from "@handijitcom/decimal";
-import { instantToZonedTime } from "@handijitcom/date";
+import {
+  instantToZonedTime,
+  isTimeOfDay,
+  zonedTimeToInstant,
+} from "@handijitcom/date";
 import { formatPhone, parseDateTr } from "@handijitcom/tr";
 
 import type { FieldDef, RowsRow, TextRef } from "../../types/records";
@@ -31,6 +35,8 @@ type ReadCellOptions = {
    * the reference, a `rows` field's column among them.
    */
   findRef?: (text: string, field: RefFieldDef) => string | null;
+  /** The company's time zone, for an instant's wall clock. Default Europe/Istanbul. */
+  timeZone?: string;
   texts?: Partial<EngineKitTexts>;
 };
 
@@ -73,12 +79,18 @@ const dottedDay = (text: string): string | null => {
   return `${String(day.getUTCFullYear()).padStart(4, "0")}-${String(day.getUTCMonth() + 1).padStart(2, "0")}-${String(day.getUTCDate()).padStart(2, "0")}`;
 };
 
+// A sheet's own moment has seconds (`2026-03-05T14:30:00`, data's `wireRows`); a field keeps minutes.
+const SECONDS = "(?::\\d{2})?";
+const MOMENT = new RegExp(`^(\\S+?)[\\sT]+(\\d{1,2}):(\\d{2})${SECONDS}$`);
+const TIME = new RegExp(`^(\\d{1,2}):(\\d{2})${SECONDS}$`);
+
 /**
- * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD` as the wall clock `YYYY-MM-DDTHH:MM` (a one-digit
- * hour taken); anything else as it is, for `normalizeValue` to refuse.
+ * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD`, with or without seconds, as the wall clock
+ * `YYYY-MM-DDTHH:MM` (a one-digit hour taken); anything else as it is, for `normalizeValue` to
+ * refuse.
  */
 const wallClock = (text: string): string => {
-  const parts = /^(\S+)[\sT]+(\d{1,2}):(\d{2})$/.exec(text);
+  const parts = MOMENT.exec(text);
   if (parts === null) return text;
   const [, day, hour, minute] = parts as unknown as [
     string,
@@ -87,6 +99,27 @@ const wallClock = (text: string): string => {
     string,
   ];
   return `${dottedDay(day) ?? day}T${hour.padStart(2, "0")}:${minute}`;
+};
+
+/** The day of a day cell: a sheet's column with a time in one of its cells gives every cell one. */
+const dayOf = (text: string): string => {
+  const wall = wallClock(text);
+  return wall === text ? (dottedDay(text) ?? text) : wall.slice(0, -6);
+};
+
+/** `9:05` or `14:30:00` as `SS:DD`; anything else as it is. */
+const clockOf = (text: string): string =>
+  text.replace(
+    TIME,
+    (_all, hour: string, minute: string) => `${hour.padStart(2, "0")}:${minute}`
+  );
+
+/** A moment as people write it, in the company's time zone, as the instant kept (UTC). */
+const instantOf = (text: string, timeZone: string): string => {
+  const [day = "", time = ""] = wallClock(text).split("T");
+  return isCalendarDate(day) && isTimeOfDay(time) && MOMENT.test(text)
+    ? new Date(zonedTimeToInstant(day, time, { timeZone })).toISOString()
+    : text;
 };
 
 /** The text of a `TextRef` as written, a term key for a term (no resolution given). */
@@ -198,14 +231,20 @@ const readRows = (
  * from Evet/Hayır and their kin, a day from `GG.AA.YYYY` or `YYYY-MM-DD`, an option by its value
  * or its label, a reference by the display text of the record it names, a `ref-list` by the
  * display texts of its records separated by commas or semicolons, a wall clock from
- * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD`, a `rows` field's rows as JSON or in the text form
+ * `GG.AA.YYYY SS:DD` or `YYYY-MM-DD SS:DD` (seconds dropped; a sheet's own moments come so), an
+ * instant from the same in `timeZone`, a `rows` field's rows as JSON or in the text form
  * (`readRows`); every other kind as text through `normalizeValue`.
  * An empty cell is no value.
  */
 const readCell = (
   field: FieldDef,
   cell: WireCell,
-  { text = plainText, findRef, texts }: ReadCellOptions = {}
+  {
+    text = plainText,
+    findRef,
+    timeZone = "Europe/Istanbul",
+    texts,
+  }: ReadCellOptions = {}
 ): CellResult => {
   const sentences = textsWith(texts);
   const done = (result: ReturnType<typeof normalizeValue>): CellResult =>
@@ -227,11 +266,13 @@ const readCell = (
   }
   const raw = String(cell).trim();
   if (field.kind === "rows")
-    return readRows(field, raw, { text, findRef, texts }, sentences);
+    return readRows(field, raw, { text, findRef, timeZone, texts }, sentences);
   if (field.kind === "date")
-    return done(normalizeValue(field, dottedDay(raw) ?? raw, texts));
+    return done(normalizeValue(field, dayOf(raw), texts));
   if (field.kind === "time-of-day")
-    return done(normalizeValue(field, raw.replace(/^(\d):/, "0$1:"), texts));
+    return done(normalizeValue(field, clockOf(raw), texts));
+  if (field.kind === "instant")
+    return done(normalizeValue(field, instantOf(raw, timeZone), texts));
   if (field.kind === "wall-time")
     return done(normalizeValue(field, wallClock(raw), texts));
   if (field.kind === "choice") {

@@ -27,6 +27,9 @@ const MAX_BATCH = 1000;
 /** The most characters a search takes. */
 const MAX_SEARCH = 200;
 
+/** Where the count of a searched or filtered list stops: past it a screen says "10.000+". */
+const LIST_COUNT_LIMIT = 10_000;
+
 /** A query as the repository reads it: every part given, checked against the record. */
 type CheckedQuery = {
   readonly search: string;
@@ -35,6 +38,8 @@ type CheckedQuery = {
   readonly cursor: string | null;
   readonly limit: number;
   readonly deleted: "exclude" | "only";
+  /** Where the count stops; none: the exact count (also for a list neither searched nor filtered). */
+  readonly countLimit?: number;
 };
 
 /** The schemas of a record's channels (`recordSchemas`), Standard Schema v1 without a library. */
@@ -100,7 +105,8 @@ const fitsFilter = (
 /**
  * A list query read against a record: its search (at most 200 characters), each filter's value
  * by the filter's kind (options of the field, ids, a boolean, whole-number or day bounds), an
- * order by a sortable field, a cursor, a page size (1 to 1000) and live or deleted rows. Every
+ * order by a sortable field, a cursor, a page size (1 to 1000), live or deleted rows and where the
+ * count stops. Every
  * part left out takes the record's default.
  */
 const checkRecordQuery = (
@@ -118,7 +124,15 @@ const checkRecordQuery = (
   };
   for (const key of Object.keys(given)) {
     if (
-      !["search", "filters", "sort", "cursor", "limit", "deleted"].includes(key)
+      ![
+        "search",
+        "filters",
+        "sort",
+        "cursor",
+        "limit",
+        "deleted",
+        "countLimit",
+      ].includes(key)
     )
       bad(key);
   }
@@ -152,7 +166,11 @@ const checkRecordQuery = (
   if (!isWhole(limit, 1, MAX_BATCH)) bad("limit");
   const deleted = given.deleted ?? "exclude";
   if (deleted !== "exclude" && deleted !== "only") bad("deleted");
+  const { countLimit } = given;
+  if (countLimit !== undefined && !isWhole(countLimit, 1)) bad("countLimit");
   if (issues.length > 0) return { issues };
+  const isNarrowed =
+    (search as string).trim() !== "" || Object.keys(filters).length > 0;
   return {
     query: {
       search: search as string,
@@ -164,6 +182,9 @@ const checkRecordQuery = (
       cursor: cursor as string | null,
       limit: limit as number,
       deleted: deleted as "exclude" | "only",
+      ...(countLimit !== undefined && isNarrowed
+        ? { countLimit: countLimit as number }
+        : {}),
     },
   };
 };
@@ -393,4 +414,4 @@ const answerSchema = <Output>(): StandardSchema<unknown, Output> =>
   inputSchema<Output>((value) => ({ value: value as Output }));
 
 export type { CheckedQuery, RecordSchemas };
-export { answerSchema, checkRecordQuery, recordSchemas };
+export { LIST_COUNT_LIMIT, answerSchema, checkRecordQuery, recordSchemas };

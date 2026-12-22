@@ -61,9 +61,32 @@ const rangeClause = (column: string, value: unknown): Clause => {
   };
 };
 
+/** The rows a condition finds, or where the count stopped. */
+type CountedRows = { readonly total: number; readonly isTotalCapped?: true };
+
+/** Counts the rows of `source` (a FROM with its WHERE), no further than one past `limit`. */
+const countRows = (
+  db: SqlConnection,
+  source: string,
+  params: readonly SqlValue[],
+  limit?: number
+): CountedRows => {
+  // SQLite leaves an unused LEFT JOIN out of a plain query but never out of a COUNT, and a LIMIT
+  // (-1: every row) keeps it from folding the two back into one: without it the count reads each
+  // table.
+  const { count } = db
+    .prepare(`SELECT COUNT(*) AS count FROM (SELECT 1 FROM ${source} LIMIT ?)`)
+    .get(...params, limit === undefined ? -1 : limit + 1) as { count: number };
+  return limit !== undefined && count > limit
+    ? { total: limit, isTotalCapped: true }
+    : { total: count };
+};
+
 /**
  * A page of rows and the count over every page, read with one WHERE clause (an empty one reads
- * every row).
+ * every row). A page that is not full ends the list and says the count by itself. With
+ * `countLimit` (2.14) the count of a longer list stops there: `total` is the limit and
+ * `isTotalCapped` true.
  */
 const readPage = <R>(
   db: SqlConnection,
@@ -75,6 +98,7 @@ const readPage = <R>(
     orderBy,
     offset,
     limit,
+    countLimit,
   }: {
     readonly select: string;
     /** The parameters of `select` itself, before the WHERE clause's. */
@@ -84,25 +108,31 @@ const readPage = <R>(
     readonly orderBy: string;
     readonly offset: number;
     readonly limit: number;
+    readonly countLimit?: number;
   }
-): { rows: R[]; total: number } => {
+): { rows: R[] } & CountedRows => {
   const source = where.sql === "" ? from : `${from} WHERE ${where.sql}`;
-  // SQLite leaves an unused LEFT JOIN out of a plain query but never out of a COUNT, and LIMIT -1
-  // (every row) keeps it from folding the two back into one: without it the count reads each table.
-  const total = (
-    db
-      .prepare(
-        `SELECT COUNT(*) AS count FROM (SELECT 1 FROM ${source} LIMIT -1)`
-      )
-      .get(...where.params) as { count: number }
-  ).count;
   const rows = db
     .prepare(
       `SELECT ${select} FROM ${source} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
     )
     .all(...selectParams, ...where.params, limit, offset) as R[];
-  return { rows, total };
+  const isEnd = rows.length < limit && (rows.length > 0 || offset === 0);
+  return {
+    rows,
+    ...(isEnd
+      ? { total: offset + rows.length }
+      : countRows(db, source, where.params, countLimit)),
+  };
 };
 
-export type { Clause };
-export { allOf, flagClause, inClause, rangeClause, readPage, searchClause };
+export type { Clause, CountedRows };
+export {
+  allOf,
+  countRows,
+  flagClause,
+  inClause,
+  rangeClause,
+  readPage,
+  searchClause,
+};

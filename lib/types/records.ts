@@ -439,6 +439,12 @@ type RecordQuery = {
   readonly limit?: number;
   /** `exclude` (default): live records; `only`: the bin. */
   readonly deleted?: "exclude" | "only";
+  /**
+   * 2.14: how far a searched or filtered list is counted (`LIST_COUNT_LIMIT`): past it `total` is
+   * the limit and `isTotalCapped` says there are more. A list with neither is always counted whole.
+   * Default: none, the exact count.
+   */
+  readonly countLimit?: number;
 };
 
 /** One page of a list. */
@@ -448,6 +454,8 @@ type RecordPage<R = RowOf> = {
   readonly nextCursor: string | null;
   /** How many records the query finds over every page. */
   readonly total: number;
+  /** 2.14: true when the count stopped at the query's `countLimit`: there are more than `total`. */
+  readonly isTotalCapped?: boolean;
 };
 
 /** A record, or why it cannot be read or written. */

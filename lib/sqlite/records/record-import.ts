@@ -47,6 +47,7 @@ type RecordImportOptions = {
   columns: readonly RecordColumn[];
   prefix: string;
   sentences: EngineKitTexts;
+  timeZone?: string | undefined;
   show: (ref: TextRef) => string;
   batches?: ImportBatchStore<RecordImportStep>;
   get: (id: string) => RowOf;
@@ -71,6 +72,7 @@ const createRecordImport = ({
   columns,
   prefix,
   sentences,
+  timeZone,
   show,
   batches,
   get,
@@ -125,6 +127,7 @@ const createRecordImport = ({
     ...(batches === undefined ? {} : { batches }),
     owner: `createRecordRepository(${tableName})`,
     text: show,
+    ...(timeZone === undefined ? {} : { timeZone }),
     texts: sentences,
     refFinder: (field) => {
       const target = identifier(

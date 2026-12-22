@@ -6,6 +6,29 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-22
+
+### Added
+
+- A list's count can stop: `countLimit` in a record's query (`LIST_COUNT_LIMIT`, 10,000), taken only
+  for a list that is searched or filtered. Past it the page answers `total` 10,000 and
+  `isTotalCapped`; the cursor still walks to the last row. A service (`RecordService.list`) gets the
+  limit and may count whole. `readPage` takes `countLimit` too. Without it every count is exact, as
+  before.
+
+### Changed
+
+- A list whose rows end on the page asked for is not counted a second time.
+
+### Fixed
+
+- The import reads a sheet's own moments (data's `wireRows` with `withTime`): a wall clock, a time
+  and an instant with seconds, a day whose column has times. A row with a real date and time in Excel
+  was refused; the program's own export could not be read back.
+- The import reads an instant as people write it (`05.03.2030 14:30`, in the company's time zone).
+- An empty cell of a field that must have a value and has a default takes the default, and leaves a
+  stored record's value as it is. The row was refused ("Bu alanı doldurun.").
+
 ## [2.13.0] - 2026-12-22
 
 ### Added

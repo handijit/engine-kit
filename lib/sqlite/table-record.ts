@@ -94,7 +94,7 @@ const tableView = (
     return { ...row, ...read(row) };
   };
   return {
-    list: ({ search, filters: asked, sort, offset, limit }) => {
+    list: ({ search, filters: asked, sort, offset, limit, countLimit }) => {
       const direction = sort.direction === "desc" ? "DESC" : "ASC";
       const sorted = sorts[sort.field];
       const page = readPage<RecordServiceRow>(db, {
@@ -116,8 +116,9 @@ const tableView = (
             : `${sorted} ${direction}, ${name}, t.id`,
         offset,
         limit,
+        ...(countLimit === undefined ? {} : { countLimit }),
       });
-      return { rows: page.rows.map(asRow), total: page.total };
+      return { ...page, rows: page.rows.map(asRow) };
     },
     get: (id) => {
       const raw = db

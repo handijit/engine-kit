@@ -42,6 +42,8 @@ type RecordImportCoreOptions<Step extends { readonly id: number }> = {
   owner: string;
   /** A text as the user reads it: a term key resolved. */
   text?: (ref: TextRef) => string;
+  /** The company's time zone, for an instant's wall clock. Default Europe/Istanbul. */
+  timeZone?: string;
   texts?: Partial<EngineKitTexts>;
   /** A finder of a reference field's live records by display text (or id); made once per run. */
   refFinder: (field: RefFieldDef) => (text: string) => string | null;
@@ -104,6 +106,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
   batches,
   owner,
   text = plainText,
+  timeZone,
   texts,
   refFinder,
   onRun,
@@ -226,10 +229,17 @@ const recordImportCore = <Step extends { readonly id: number }>({
         const result = readCell(field, cells[column] ?? null, {
           text,
           findRef,
+          ...(timeZone === undefined ? {} : { timeZone }),
           texts: sentences,
         });
         if (!result.ok) issues.push({ field: name, message: result.message });
-        else {
+        // An empty cell of a field that must have a value says nothing: a new record takes the
+        // field's default, a stored one keeps what it has.
+        else if (
+          result.value !== null ||
+          field.required !== true ||
+          field.default === undefined
+        ) {
           values[name] = result.value;
           if (result.warning !== null)
             warnings.push({ field: name, message: result.warning });

@@ -19,6 +19,7 @@ const PURE_EXPORTS = [
   "engineChannels",
   "FIRST_RUN_CHANNELS",
   "inputSchema",
+  "LIST_COUNT_LIMIT",
   "localizeTexts",
   "parseInput",
   "readablePhone",

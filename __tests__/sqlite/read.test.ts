@@ -101,7 +101,7 @@ describe("readPage's count", () => {
     /** The tables the last count read. */
     const plan = (...params: number[]): string =>
       db
-        .prepare(`EXPLAIN QUERY PLAN ${asked.at(-2) as string}`)
+        .prepare(`EXPLAIN QUERY PLAN ${asked.at(-1) as string}`)
         .all(...params)
         .map((row) => row["detail"])
         .join("\n");
@@ -163,5 +163,36 @@ describe("value helpers", () => {
     ]);
     expect(fieldOf({}, null)("name")).toBeNull();
     expect([textOf("a"), textOf(5), textOf(null)]).toEqual(["a", "", ""]);
+  });
+});
+
+describe("readPage's limited count", () => {
+  const { categories, context } = openRecordWorld();
+  for (let index = 0; index < 7; index += 1)
+    categories.save({ name: `Süt ${String(index)}` });
+  const page = (offset: number, limit: number, countLimit?: number) => {
+    const { rows, ...counted } = readPage(context.db, {
+      select: "c.code AS code",
+      from: "test_category c",
+      where: searchClause("c.search", "süt"),
+      orderBy: "c.code",
+      offset,
+      limit,
+      ...(countLimit === undefined ? {} : { countLimit }),
+    });
+    return { ...counted, shown: rows.length };
+  };
+
+  test("should stop one past the limit and say so, and be exact up to it", () => {
+    expect(page(0, 2, 6)).toEqual({ total: 6, isTotalCapped: true, shown: 2 });
+    expect(page(0, 2, 7)).toEqual({ total: 7, shown: 2 });
+    expect(page(0, 2)).toEqual({ total: 7, shown: 2 });
+  });
+
+  test("should know the count of a list that ends on its page, whatever the limit", () => {
+    expect(page(0, 10, 3)).toEqual({ total: 7, shown: 7 });
+    expect(page(5, 5, 3)).toEqual({ total: 7, shown: 2 });
+    // Past the end nothing on the page says how many there are.
+    expect(page(9, 5)).toEqual({ total: 7, shown: 0 });
   });
 });

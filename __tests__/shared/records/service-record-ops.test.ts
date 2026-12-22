@@ -274,6 +274,49 @@ describe("serviceRecordOps", () => {
     expect(call("save", { name: "A" })).toMatchObject({ ok: true });
   });
 
+  test("should go on past a capped count while the pages are full", () => {
+    const { service, rows, queries } = openService();
+    for (const name of ["A", "B", "C", "D", "E"]) {
+      const id = newId();
+      rows.set(id, { id, version: 1, name });
+    }
+    const { call } = openOps({
+      ...service,
+      list: (query) => {
+        const page = service.list(query);
+        return query.countLimit === undefined || page.total <= query.countLimit
+          ? page
+          : { ...page, total: query.countLimit, isTotalCapped: true };
+      },
+    });
+    const list = (more: object) =>
+      call("list", { search: "a", limit: 2, countLimit: 3, ...more });
+    expect(list({})).toMatchObject({
+      nextCursor: "2",
+      total: 3,
+      isTotalCapped: true,
+    });
+    expect(list({ cursor: "2" })).toMatchObject({ nextCursor: "4" });
+    expect(list({ cursor: "4" })).toMatchObject({
+      nextCursor: null,
+      total: 3,
+      isTotalCapped: true,
+    });
+    expect(queries[0]).toMatchObject({ countLimit: 3 });
+    // A service over this one that hands on the rows and the total alone still pages to the end.
+    const bare = openOps({
+      ...service,
+      list: (query) => ({ rows: service.list(query).rows, total: 3 }),
+    });
+    expect(
+      bare.call("list", { search: "a", limit: 2, countLimit: 3, cursor: "2" })
+    ).toMatchObject({ nextCursor: "4" });
+    // A list neither searched nor filtered is counted whole.
+    expect(list({ search: " " })).not.toHaveProperty("isTotalCapped");
+    expect(queries.at(-1)).not.toHaveProperty("countLimit");
+    expect(() => list({ countLimit: 0 })).toThrow(EngineError);
+  });
+
   test("should page the list by offset over the live records", () => {
     const { service, rows, queries } = openService();
     for (const name of ["A", "B", "C"]) {

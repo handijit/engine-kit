@@ -357,6 +357,30 @@ describe("createRecordRepository: list", () => {
     ]);
   });
 
+  test("should stop the count of a searched list at its limit, live rows and the bin alike", () => {
+    const world = openRecordWorld();
+    const saved = ["A", "B", "C", "D"].map((code) =>
+      world.products.save({ code, name: `Süt ${code}` })
+    );
+    const counted = (query: object) => {
+      const { total, isTotalCapped = false } = world.products.list({
+        limit: 1,
+        countLimit: 2,
+        ...query,
+      });
+      return [total, isTotalCapped];
+    };
+    expect(counted({ search: "süt" })).toEqual([2, true]);
+    expect(counted({ search: "süt", countLimit: 4 })).toEqual([4, false]);
+    expect(counted({ search: "süt", limit: 9 })).toEqual([4, false]);
+    // Neither searched nor filtered: counted whole.
+    expect(counted({})).toEqual([4, false]);
+    for (const { id, version } of saved.slice(0, 3))
+      world.products.remove({ id, version });
+    expect(counted({ search: "süt", deleted: "only" })).toEqual([2, true]);
+    expect(counted({ search: "süt" })).toEqual([1, false]);
+  });
+
   test("should search, filter and refuse a stale cursor", () => {
     const world = openRecordWorld();
     const { drinks } = seed(world);
