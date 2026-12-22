@@ -92,7 +92,8 @@ type PipelineRequest = RecordImportRequest & {
  * key finds a live record updates it (under the version it has), every other row adds one; each
  * row goes through the save's own checks (`checkRecordInput`) and is written in a savepoint of
  * its own, so the dry run reports what a commit would do, row by row (a key twice in the file
- * included). A commit writes the file whole or not at all and keeps how to take it back.
+ * included). A row that names one further down the file (a parent, a formula's part) is tried
+ * again once the others are written, so the file's order does not matter. A commit writes the file whole or not at all and keeps how to take it back.
  *
  * With a duplicate hint (`import.duplicates`) a row that would add a record names the live
  * records it matches by a hint field (`candidates`, through `duplicates.find`); its choice in
@@ -170,7 +171,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
     rows: readonly (readonly WireCell[])[],
     apply: boolean
   ): { report: RecordImportReport; undo: Step[] } => {
-    const finders = new Map<string, (text: string) => string | null>();
+    let finders = new Map<string, (text: string) => string | null>();
     /** One finder per record and display field, a `rows` column's shared with a field's. */
     const findRef = (value: string, field: RefFieldDef): string | null => {
       const key = refKey(field);
@@ -187,25 +188,25 @@ const recordImportCore = <Step extends { readonly id: number }>({
     );
     const added = new Set<string>();
     let skipCount = 0;
-    const seenKeys = new Set<string>();
+    /** The row each key was first met on. */
+    const seenKeys = new Map<string, number>();
     const report: RecordImportRow[] = [];
     const steps: Step[] = [];
-    let createCount = 0;
-    let updateCount = 0;
-    let warningCount = 0;
-    rows.forEach((cells, index) => {
+    /** One attempt at a row; its line of the report takes the place of an earlier attempt's. */
+    const attempt = (index: number): void => {
+      const cells = rows[index] as readonly WireCell[];
       const rowNumber = first + index;
       const choice = choices.get(rowNumber);
       if (choice?.action === "skip") {
         skipCount += 1;
-        report.push({
+        report[index] = {
           row: rowNumber,
           action: "skip",
           id: null,
           issues: [],
           warnings: [],
           candidates: [],
-        });
+        };
         return;
       }
       const issues: FieldIssue[] = [];
@@ -229,12 +230,13 @@ const recordImportCore = <Step extends { readonly id: number }>({
         keyField === undefined ? null : (values[keyField] ?? null);
       if (keyValue !== null && issues.length === 0) {
         const seen = uniqueKey(String(keyValue));
-        if (seenKeys.has(seen))
+        const owner = seenKeys.get(seen) ?? rowNumber;
+        if (owner !== rowNumber)
           issues.push({
             field: keyField as string,
             message: sentences.importDuplicateKey,
           });
-        seenKeys.add(seen);
+        seenKeys.set(seen, owner);
       }
       let previous =
         issues.length === 0 && keyValue !== null
@@ -294,23 +296,32 @@ const recordImportCore = <Step extends { readonly id: number }>({
       if (issues.length > 0) id = previous?.id ?? null;
       const action =
         issues.length > 0 ? "error" : previous === null ? "create" : "update";
-      if (action === "create") createCount += 1;
-      if (action === "update") updateCount += 1;
-      warningCount += warnings.length;
-      report.push({
+      report[index] = {
         row: rowNumber,
         action,
         id: action === "create" && !apply ? null : id,
         issues,
         warnings,
         ...(hints === undefined ? {} : { candidates }),
-      });
-    });
+      };
+    };
+    const countOf = (action: RecordImportRow["action"]): number =>
+      report.filter((row) => row.action === action).length;
+    // Every refused row again, as long as the last round wrote one it may have waited for.
+    let waiting = rows.map((_, index) => index);
+    let before: number;
+    do {
+      before = waiting.length;
+      // A record an earlier round wrote is found by its text.
+      finders = new Map();
+      waiting.forEach(attempt);
+      waiting = waiting.filter((index) => report[index]?.action === "error");
+    } while (waiting.length > 0 && waiting.length < before);
     const result: RecordImportReport = {
-      createCount,
-      updateCount,
-      errorCount: report.filter((row) => row.action === "error").length,
-      warningCount,
+      createCount: countOf("create"),
+      updateCount: countOf("update"),
+      errorCount: countOf("error"),
+      warningCount: report.reduce((sum, row) => sum + row.warnings.length, 0),
       ...(hints === undefined ? {} : { skipCount }),
       rows: report,
     };

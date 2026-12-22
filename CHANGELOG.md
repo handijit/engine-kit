@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-22
+
+### Fixed
+
+- A record's import takes a file in any order: a row that names one further down (a parent, a formula's
+  part) is tried again once the others are written. A program's own export, sorted by code, was refused.
+
 ## [2.6.0] - 2026-12-22
 
 ### Added
