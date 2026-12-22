@@ -44,7 +44,7 @@ type CodeSequence = {
  *   that has any of the filter's ids.
  * - `rows`: a small table inside the record (a rule's stage shares: a stage and a percent per
  *   row); `columns` are its sub-fields, each a `text`, `number`, `integer`, `boolean`, `date`,
- *   `time-of-day` or `choice` with its label and the same checks as a field of that kind. Its
+ *   `time-of-day`, `choice` or `ref` with its label and the same checks as a field of that kind. Its
  *   value is a list of rows (no value: the empty list), each with every column (an empty one
  *   null, a boolean false), kept as JSON text (data's `json` column); at most `maxRows` rows
  *   (default 100). Never searched, filtered, sorted, a unique key or the import key.
@@ -125,7 +125,14 @@ type FieldKind =
 
 /** The kinds a `rows` field's column may be. */
 type RowsColumnKind =
-  "text" | "number" | "integer" | "boolean" | "date" | "time-of-day" | "choice";
+  | "ref"
+  | "text"
+  | "number"
+  | "integer"
+  | "boolean"
+  | "date"
+  | "time-of-day"
+  | "choice";
 
 /**
  * One column of a `rows` field: a plain field kind (`RowsColumnKind`) with its own options and

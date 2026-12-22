@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-22
+
+### Added
+
+- A `rows` field's column may be a `ref` (`record`, `display`, `table`): a recipe's materials, a
+  set's services. The save checks that each names a live record, the export writes the display
+  text and the import finds it. `readCell`'s `findRef` and `writeCell`'s `refText` are given the
+  reference beside the text or the id.
+
 ## [2.2.2] - 2026-12-22
 
 ### Fixed

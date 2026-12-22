@@ -267,27 +267,36 @@ const createRecordRepository = <
     return issues;
   };
 
-  /** Each reference given that names no live record. */
+  /** Each reference given that names no live record, a `rows` field's columns among them. */
   const refIssues = (
     values: Readonly<Record<string, StoredValue>>
   ): FieldIssue[] => {
-    const issues: FieldIssue[] = [];
-    for (const [name, value] of Object.entries(values)) {
-      const field = fields[name] as FieldDef;
-      if ((field.kind !== "ref" && field.kind !== "ref-list") || value === null)
-        continue;
+    const isMissing = (field: FieldDef, ids: readonly unknown[]): boolean => {
+      if (field.kind !== "ref" && field.kind !== "ref-list") return false;
       const target = identifier(
         refTable(field, prefix) as string,
         "table name"
       );
-      const ids = Array.isArray(value) ? value : [value as string];
       const found = context.db.prepare(
         `SELECT 1 AS found FROM ${target} WHERE id = ? AND deleted_at IS NULL`
       );
-      if (ids.some((id) => found.get(id) === undefined))
-        issues.push({ field: name, message: sentences.refMissing });
-    }
-    return issues;
+      return ids.some(
+        (id) => typeof id === "string" && found.get(id) === undefined
+      );
+    };
+    return Object.entries(values)
+      .filter(([name, value]) => {
+        const field = fields[name] as FieldDef;
+        return field.kind === "rows"
+          ? Object.entries(field.columns).some(([column, def]) =>
+              isMissing(
+                def as FieldDef,
+                (value as Record<string, unknown>[]).map((row) => row[column])
+              )
+            )
+          : isMissing(field, [value].flat());
+      })
+      .map(([name]) => ({ field: name, message: sentences.refMissing }));
   };
 
   /** The record's own rule over the row as it will be. */

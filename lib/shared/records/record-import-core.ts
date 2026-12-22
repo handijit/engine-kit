@@ -26,12 +26,10 @@ import type {
   TextRef,
 } from "../../types/records";
 import { exportKind, plainText, readCell, writeCell } from "./record-cells";
+import type { RefFieldDef } from "./record-cells";
 import { recordSchemas } from "./record-schemas";
 import { checkRecordInput } from "./record-values";
 import type { StoredValue } from "./record-values";
-
-/** A reference field: what an import finds and an export names by its record's display text. */
-type RefFieldDef = Extract<FieldDef, { kind: "ref" | "ref-list" }>;
 
 /** A live record as an import reads it: its id and version. */
 type ImportedRow = { readonly id: string; readonly version: number };
@@ -173,12 +171,12 @@ const recordImportCore = <Step extends { readonly id: number }>({
     apply: boolean
   ): { report: RecordImportReport; undo: Step[] } => {
     const finders = new Map<string, (text: string) => string | null>();
-    const finderOf = (name: string): ((text: string) => string | null) => {
-      const known = finders.get(name);
-      if (known !== undefined) return known;
-      const find = refFinder(fields[name] as RefFieldDef);
-      finders.set(name, find);
-      return find;
+    /** One finder per record and display field, a `rows` column's shared with a field's. */
+    const findRef = (value: string, field: RefFieldDef): string | null => {
+      const key = refKey(field);
+      const find = finders.get(key) ?? refFinder(field);
+      finders.set(key, find);
+      return find(value);
     };
     const mapping = Object.entries(request.mapping).filter(
       (entry): entry is [string, number] => entry[1] !== null
@@ -217,9 +215,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
         const field = fields[name] as FieldDef;
         const result = readCell(field, cells[column] ?? null, {
           text,
-          ...(field.kind === "ref" || field.kind === "ref-list"
-            ? { findRef: finderOf(name) }
-            : {}),
+          findRef,
           texts: sentences,
         });
         if (!result.ok) issues.push({ field: name, message: result.message });
@@ -371,6 +367,10 @@ const recordImportCore = <Step extends { readonly id: number }>({
   return { preview, commit, undo };
 };
 
+/** What tells one reference's records from another's: their table and the text shown. */
+const refKey = (field: RefFieldDef): string =>
+  `${field.table ?? field.record}.${field.display}`;
+
 /** What `recordExportTable` needs besides the record and its rows. */
 type RecordExportOptions = {
   text?: (ref: TextRef) => string;
@@ -398,16 +398,31 @@ const recordExportTable = (
   const names =
     (record.export === false ? undefined : record.export?.columns) ??
     record.list.columns.map((column) => column.field);
+  /** The references a column names: the field itself, or a `rows` field's `ref` columns. */
+  const asked = new Map<string, { field: RefFieldDef; ids: Set<string> }>();
+  const ask = (field: FieldDef, values: readonly unknown[]): void => {
+    if (field.kind !== "ref" && field.kind !== "ref-list") return;
+    const key = refKey(field);
+    const entry = asked.get(key) ?? { field, ids: new Set<string>() };
+    asked.set(key, entry);
+    for (const id of values.flat())
+      if (typeof id === "string") entry.ids.add(id);
+  };
+  for (const name of names) {
+    const field = fields[name] as FieldDef;
+    const values = rows.map((row) => row[name]);
+    ask(field, values);
+    if (field.kind === "rows")
+      for (const [column, def] of Object.entries(field.columns))
+        ask(
+          def as FieldDef,
+          (values.flat() as (Record<string, unknown> | null | undefined)[]).map(
+            (row) => row?.[column]
+          )
+        );
+  }
   const lookups = new Map(
-    names.map((name) => {
-      const field = fields[name] as FieldDef;
-      if (field.kind !== "ref" && field.kind !== "ref-list")
-        return [name, new Map<string, string | null>()] as const;
-      const ids = rows
-        .flatMap((row) => row[name])
-        .filter((id): id is string => typeof id === "string");
-      return [name, refTexts(field, ids)] as const;
-    })
+    [...asked].map(([key, { field, ids }]) => [key, refTexts(field, [...ids])])
   );
   return {
     name: text({ term: record.terms.many }),
@@ -422,8 +437,7 @@ const recordExportTable = (
           (row[name] ?? null) as StoredValue,
           {
             text,
-            refText: (id) =>
-              (lookups.get(name) as ReadonlyMap<string, string | null>).get(id),
+            refText: (id, field) => lookups.get(refKey(field))?.get(id),
             ...(timeZone === undefined ? {} : { timeZone }),
             texts: textsWith(texts),
           }

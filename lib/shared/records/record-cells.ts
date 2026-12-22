@@ -19,12 +19,18 @@ type CellResult =
     }
   | { readonly ok: false; readonly message: string };
 
+/** A reference field: what an import finds and an export names by its record's display text. */
+type RefFieldDef = Extract<FieldDef, { kind: "ref" | "ref-list" }>;
+
 /** What reading a cell needs besides the field. */
 type ReadCellOptions = {
   /** A text as the user reads it: a term key resolved, Turkish text as it is. */
   text?: (ref: TextRef) => string;
-  /** The id of the live record a reference cell names (by its display text), or null. */
-  findRef?: (text: string) => string | null;
+  /**
+   * The id of the live record a reference cell names (by its display text), or null; `field` is
+   * the reference, a `rows` field's column among them.
+   */
+  findRef?: (text: string, field: RefFieldDef) => string | null;
   texts?: Partial<EngineKitTexts>;
 };
 
@@ -32,7 +38,7 @@ type ReadCellOptions = {
 type WriteCellOptions = {
   text?: (ref: TextRef) => string;
   /** The display text of the record a reference names (none: not found). */
-  refText?: (id: string) => string | null | undefined;
+  refText?: (id: string, field: RefFieldDef) => string | null | undefined;
   /** The company's time zone, for an instant's wall clock. Default Europe/Istanbul. */
   timeZone?: string;
   texts?: Partial<EngineKitTexts>;
@@ -239,7 +245,7 @@ const readCell = (
     return done(normalizeValue(field, option?.value ?? raw, texts));
   }
   if (field.kind === "ref") {
-    const id = findRef?.(raw) ?? null;
+    const id = findRef?.(raw, field) ?? null;
     return id === null
       ? { ok: false, message: sentences.refMissing }
       : done(normalizeValue(field, id, texts));
@@ -249,7 +255,7 @@ const readCell = (
       .split(/[,;]/)
       .map((name) => name.trim())
       .filter((name) => name !== "")
-      .map((name) => findRef?.(name) ?? null);
+      .map((name) => findRef?.(name, field) ?? null);
     return ids.includes(null)
       ? { ok: false, message: sentences.refMissing }
       : done(normalizeValue(field, ids, texts));
@@ -369,7 +375,7 @@ const writeCell = (
     });
   if (field.kind === "ref-list") {
     const names = (value as readonly string[])
-      .map((id) => refText?.(id) ?? null)
+      .map((id) => refText?.(id, field) ?? null)
       .filter((name): name is string => name !== null);
     return names.length === 0 ? null : names.join(", ");
   }
@@ -377,11 +383,11 @@ const writeCell = (
     const option = field.options.find((candidate) => candidate.value === value);
     return option === undefined ? (value as string) : text(option.label);
   }
-  if (field.kind === "ref") return refText?.(value as string) ?? null;
+  if (field.kind === "ref") return refText?.(value as string, field) ?? null;
   if (field.kind === "phone")
     return formatPhone(value as string) ?? (value as string);
   return value as string | number;
 };
 
-export type { CellResult, ReadCellOptions, WriteCellOptions };
+export type { RefFieldDef, CellResult, ReadCellOptions, WriteCellOptions };
 export { exportKind, plainText, readCell, writeCell };

@@ -568,13 +568,14 @@ accounts.importCommit({
 ```
 
 A `rows` field is a small table inside the record (a prim rule's stage shares). Its `columns`
-are its sub-fields, each a `text`, `number`, `integer`, `boolean`, `date`, `time-of-day` or
-`choice` with the checks of that kind and `required` per row; `maxRows` (1 to 1000) defaults to 100. The value is a list of rows, each with every column (an empty one null, a boolean false),
+are its sub-fields, each a `text`, `number`, `integer`, `boolean`, `date`, `time-of-day`,
+`choice` or `ref` with the checks of that kind and `required` per row; `maxRows` (1 to 1000) defaults to 100. The value is a list of rows, each with every column (an empty one null, a boolean false),
 kept as JSON text; a refused cell names its row and column (`2. satır, Yüzde: En çok 100
 girin.`). A cell of the export writes it in the text form, rows separated by `;` and a row's
 cells by `|` in the columns' order (`Kabul | 20; Onarım | 80`, a number with a decimal comma, a
 day as `GG.AA.YYYY`, an option by its label), or as JSON when a text holds a `;` or a `|`; the
-import reads both. It is never searched, filtered, sorted, a unique key or the import key.
+import reads both. A `ref` column (a set's services, a recipe's materials) names a record as a `ref` field
+does: the export writes its display text, the import finds it. It is never searched, filtered, sorted, a unique key or the import key.
 
 ```ts
 stage_shares: {

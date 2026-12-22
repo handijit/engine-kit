@@ -94,12 +94,12 @@ const define = (patch: Partial<RecordDefinition>) => () =>
 const withShares = (shares: unknown) =>
   define({ fields: { ...RULE.fields, shares: shares as FieldDef } });
 
-const openRules = () => {
+const openRules = (definition: RecordDefinition = RULE as never) => {
   const module = defineEngineModule({
     name: "test",
     layer: "engine",
-    tables: [recordTable(RULE, PREFIX)],
-    steps: [recordModuleStep(RULE, PREFIX)],
+    tables: [recordTable(definition, PREFIX)],
+    steps: [recordModuleStep(definition, PREFIX)],
   });
   const db = openDatabase({
     path: ":memory:",
@@ -120,7 +120,7 @@ const openRules = () => {
     actor: () => null,
     now: () => (clock += 1000),
   });
-  return createRecordRepository(context, RULE, {
+  return createRecordRepository(context, definition, {
     prefix: PREFIX,
     batches: createImportBatchStore<RecordImportStep>(db),
   });
@@ -141,7 +141,7 @@ describe("a rows field", () => {
       withShares({
         ...SHARES,
         columns: {
-          who: { kind: "ref", label: "Kim", record: "x", display: "y" },
+          who: { kind: "ref-list", label: "Kim", record: "x", display: "y" },
         },
       })
     ).toThrow(/column "who" that is not a text/);
@@ -409,6 +409,82 @@ describe("a rows field", () => {
     expect(rules.get(id).shares).toEqual([
       row({ stage: "kabul", percent: 3000 }),
       row({ stage: "onarim", percent: 7000 }),
+    ]);
+  });
+
+  test("a ref column: a live record or refused; exported by its name and read back", () => {
+    /** A kit: the kits it is made of, each with its count. */
+    const KIT = defineRecord({
+      id: "kit",
+      module: "prim",
+      class: "main",
+      terms: { one: "kit", many: "kit.plural" },
+      fields: {
+        name: { kind: "text", label: "Ad", required: true, search: true },
+        parts: {
+          kind: "rows",
+          label: "Parçalar",
+          columns: {
+            part: {
+              kind: "ref",
+              label: "Parça",
+              record: "kit",
+              display: "name",
+              required: true,
+            },
+            count: { kind: "integer", label: "Adet" },
+          },
+        },
+      },
+      title: "name",
+      list: {
+        columns: [{ field: "name" }, { field: "parts" }],
+        defaultSort: { field: "name", direction: "asc" },
+      },
+      import: {},
+    });
+    const kits = openRules(KIT as never);
+    const save = (input: Record<string, unknown>) => kits.save(input as never);
+    const bolt = save({ name: "Cıvata" });
+    const nut = save({ name: "Somun" });
+    save({
+      name: "Takım",
+      parts: [
+        { part: bolt.id, count: 4 },
+        { part: nut.id, count: null },
+      ],
+    });
+    const gone = { part: "019b0000-0000-7000-8000-000000000000", count: 1 };
+    expect(() => save({ name: "Bozuk", parts: [gone] })).toThrow(
+      expect.objectContaining({
+        fields: [{ field: "parts", message: ENGINE_KIT_TEXTS.refMissing }],
+      })
+    );
+    const { rows } = kits.exportTable({});
+    expect(rows).toEqual([
+      ["Cıvata", null],
+      ["Somun", null],
+      ["Takım", "Cıvata | 4; Somun"],
+    ]);
+    const report = kits.importPreview({
+      fileName: "takim.xlsx",
+      mapping: { name: 0, parts: 1 },
+      rows: [
+        ["İkinci takım", "Somun | 2"],
+        ["Üçüncü takım", "Pul | 1"],
+      ],
+    });
+    expect(report.rows).toMatchObject([
+      { action: "create", issues: [] },
+      {
+        action: "error",
+        issues: [
+          {
+            field: "parts",
+            message: `1. satır, Parça: ${ENGINE_KIT_TEXTS.refMissing}`,
+          },
+        ],
+      },
     ]);
   });
 });

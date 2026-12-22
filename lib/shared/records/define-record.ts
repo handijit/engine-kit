@@ -56,6 +56,7 @@ const ROW_KINDS: ReadonlySet<string> = new Set([
   "date",
   "time-of-day",
   "choice",
+  "ref",
 ]);
 const SCALES: ReadonlySet<string> = new Set(["kurus", ...Object.keys(SCALE)]);
 /** The kinds whose text goes into the search column. */
@@ -190,7 +191,7 @@ const checkField = (
       if (typeof def !== "object" || def === null || !ROW_KINDS.has(def.kind))
         fail(
           where,
-          `${at} has the column "${column}" that is not a text, number, integer, boolean, date, time-of-day or choice`
+          `${at} has the column "${column}" that is not a text, number, integer, boolean, date, time-of-day, choice or ref`
         );
       checkField(where, column, def as FieldDef, `${at}'s column "${column}"`);
     }
