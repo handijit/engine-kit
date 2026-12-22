@@ -1,7 +1,7 @@
 import { newId } from "@handijitcom/data";
 import { describe, expect, test, vi } from "vitest";
 
-import { defineRecord, serviceRecordOps } from "../../../lib/index";
+import { defineRecord, importFold, serviceRecordOps } from "../../../lib/index";
 import type {
   RecordDefinition,
   RecordImportReport,
@@ -138,6 +138,10 @@ describe("an import that compares a field in the engine's own form", () => {
   });
 
   test("should fold only what an import compares", () => {
+    for (const from of [false, undefined] as const)
+      expect(
+        importFold({ ...VEHICLE, import: from } as never, "plate").of("34 a")
+      ).toBe("34 A");
     expect(() => vehicle({ duplicates: undefined })).toThrow(
       /import\.fold: "chassis" is neither/
     );
