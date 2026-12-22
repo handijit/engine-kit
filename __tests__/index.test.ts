@@ -116,6 +116,7 @@ const SQLITE_EXPORTS = [
 const TESTING_EXPORTS = [
   "auditDialogs",
   "auditEngineChannels",
+  "auditRecordFields",
   "checkInvariants",
   "checkWorlds",
   "createRandom",

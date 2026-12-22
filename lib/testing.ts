@@ -4,6 +4,11 @@ import { auditDialogs } from "./testing/audit-dialogs";
 import type { DialogAuditOptions } from "./testing/audit-dialogs";
 import { auditEngineChannels } from "./testing/audit-engine-channels";
 import type { ChannelAuditOptions } from "./testing/audit-engine-channels";
+import { auditRecordFields } from "./testing/audit-record-fields";
+import type {
+  AuditedRecord,
+  RecordFieldAuditOptions,
+} from "./testing/audit-record-fields";
 import { createRandom } from "./testing/create-random";
 import { createTransactionAudit } from "./testing/create-transaction-audit";
 import type {
@@ -30,6 +35,7 @@ import type {
 export {
   auditDialogs,
   auditEngineChannels,
+  auditRecordFields,
   checkInvariants,
   checkWorlds,
   createRandom,
@@ -41,11 +47,13 @@ export {
 };
 export type {
   AuditedConnection,
+  AuditedRecord,
   ChannelAuditOptions,
   CheckWorldsOptions,
   DialogAuditOptions,
   GenerateStepsOptions,
   Invariant,
+  RecordFieldAuditOptions,
   RunWorldOptions,
   TransactionAudit,
   WorldResult,

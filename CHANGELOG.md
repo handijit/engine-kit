@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-22
+
+### Added
+
+- `sampleOps` `alsoCleared`: the rows a night wrote for the sample's people (reminders, rents) go
+  with the sample; without a mark they stayed behind.
+- `auditRecordFields` (`/testing`): the fields a record keeps and no screen asks for. app-kit's record
+  dialog leaves optional `rows` fields out unless `fields` names them, so a price list opened without
+  its prices.
+
+### Fixed
+
+- "Örnek veriyi sil" with a record of the user's own on a sample one (their client in a sample hour)
+  failed as a fault. It is refused with `sampleUsed` ("Örnek kayıtlardan birini kendi kaydınızda
+  kullandınız…") and the sample stays whole.
+
 ## [2.15.2] - 2026-12-22
 
 ### Fixed

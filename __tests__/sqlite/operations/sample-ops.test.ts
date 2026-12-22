@@ -119,6 +119,39 @@ describe("sampleOps", () => {
     expect(file.context.journal.verify().ok).toBe(true);
   });
 
+  test("should take what was written for it since, and stay whole while a record leans on it", () => {
+    const later: string[] = [];
+    const { sample, names, ops, db } = open(
+      (call) => call("category:save", { name: "Örnek" }),
+      { alsoCleared: () => ({ test_category: later }) }
+    );
+    const save = (name: string): string =>
+      (ops["category:save"]?.({ name }) as { row: { id: string } }).row.id;
+    valueOf(sample["sample.load"]?.());
+    later.push(save("Gece"));
+    const mine = save("Gerçek");
+    const [{ id }] = db
+      .prepare(
+        "SELECT row_id AS id FROM data_sample WHERE table_name = 'test_category'"
+      )
+      .all() as [{ id: string }];
+    db.exec(
+      "CREATE TABLE lean (id TEXT REFERENCES test_category (id) DEFERRABLE INITIALLY DEFERRED)"
+    );
+    db.prepare("INSERT INTO lean VALUES (?)").run(id);
+    expect(sample["sample.clear"]?.()).toMatchObject({
+      code: "CONFLICT",
+      details: { reason: "sampleUsed" },
+    });
+    expect(names()).toHaveLength(3);
+    db.prepare("UPDATE lean SET id = ?").run(mine);
+    expect(valueOf(sample["sample.clear"]?.())).toEqual({ rows: 1 });
+    expect(names()).toEqual(["Gerçek"]);
+    // Anything else is a fault, and is not said to be a record's.
+    db.exec("DROP TABLE data_sample");
+    expect(() => sample["sample.clear"]?.()).toThrow(/data_sample/);
+  });
+
   test("should leave nothing behind when an operation refuses", () => {
     const { sample, names, undo, ops } = open((call) => {
       call("category:save", { name: "Örnek" });

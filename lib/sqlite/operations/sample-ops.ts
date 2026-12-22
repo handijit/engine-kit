@@ -6,7 +6,12 @@ import {
   removeSampleData,
 } from "@handijitcom/data/sqlite";
 import type { DataContext, UndoStack } from "@handijitcom/data/sqlite";
-import { EngineError, SAMPLE_CHANNELS } from "@handijitcom/engine-kit";
+import {
+  EngineError,
+  isForeignKeyError,
+  refusalOf,
+  SAMPLE_CHANNELS,
+} from "@handijitcom/engine-kit";
 
 import type { CompanyClock } from "./company-clock";
 import { noInput, sentencesOf } from "./operation-inputs";
@@ -68,6 +73,11 @@ type SampleOpsOptions<Extra extends object = object> = {
   /** What the engine's own scripts are told besides (`{ stageSet }`). */
   readonly extra?: Extra;
   /**
+   * The rows written for the sample's people since it was loaded (a night's reminders), as keys by
+   * table: they go with it. Read first in the clearing's transaction.
+   */
+  readonly alsoCleared?: () => Readonly<Record<string, readonly string[]>>;
+  /**
    * Puts right what no mark covers once the rows are gone, in the same transaction: a derived
    * table keyed by several columns (a stock's balances) built again from its ledger.
    */
@@ -112,7 +122,8 @@ const isCounted = ({ class: kind, name, columns }: TableDefinition): boolean =>
  * `rows` each answers, and `sample.status`, count the records among them: the number series, a
  * derived total or a setting the script left goes with the sample too, but nobody entered it. A
  * script an operation refuses is `BLOCKED` (`sampleRefused` followed by the operation's own sentence;
- * its channel and code in `details`) and leaves nothing behind.
+ * its channel and code in `details`) and leaves nothing behind. A sample a record of the user's own
+ * leans on (their client in a sample hour) stays whole: `CONFLICT`, `sampleUsed`.
  */
 const sampleOps = <Extra extends object = object>(
   world: OperationWorld,
@@ -124,6 +135,7 @@ const sampleOps = <Extra extends object = object>(
     clock,
     undo,
     extra,
+    alsoCleared,
     afterClear,
     module = "sample",
     channels,
@@ -177,7 +189,7 @@ const sampleOps = <Extra extends object = object>(
       }[]
     ).map((row) => String(row.key));
 
-  return operationTable(world, module, {
+  const table = operationTable(world, module, {
     [names.status]: operation({
       input: noInput(world.texts),
       run: () => ({ rows: total() }),
@@ -217,6 +229,8 @@ const sampleOps = <Extra extends object = object>(
       write: true,
       run: () => {
         const rows = total();
+        for (const [name, ids] of Object.entries(alsoCleared?.() ?? {}))
+          markSample(data, name, ids);
         const marked = data.db
           .prepare("SELECT table_name, row_id FROM data_sample")
           .all() as { table_name: string; row_id: string }[];
@@ -232,6 +246,23 @@ const sampleOps = <Extra extends object = object>(
       },
     }),
   });
+  const clear = table[names.clear] as OperationTable[string];
+  return {
+    ...table,
+    [names.clear]: (input) => {
+      try {
+        return clear(input);
+      } catch (error) {
+        // The keys are checked as the transaction ends, so it is caught around the operation.
+        if (!isForeignKeyError(error)) throw error;
+        return refusalOf(
+          new EngineError(sentences.sampleUsed, "CONFLICT", {
+            details: { reason: "sampleUsed" },
+          })
+        );
+      }
+    },
+  };
 };
 
 export type {
