@@ -1,5 +1,7 @@
 // Helpers for an engine's own tests: seeded random worlds with invariants and shrinking, and a
 // transaction audit. The list below IS the entry's public contract; this file holds no logic.
+import { auditDialogs } from "./testing/audit-dialogs";
+import type { DialogAuditOptions } from "./testing/audit-dialogs";
 import { auditEngineChannels } from "./testing/audit-engine-channels";
 import type { ChannelAuditOptions } from "./testing/audit-engine-channels";
 import { createRandom } from "./testing/create-random";
@@ -26,6 +28,7 @@ import type {
 } from "./testing/worlds";
 
 export {
+  auditDialogs,
   auditEngineChannels,
   checkInvariants,
   checkWorlds,
@@ -40,6 +43,7 @@ export type {
   AuditedConnection,
   ChannelAuditOptions,
   CheckWorldsOptions,
+  DialogAuditOptions,
   GenerateStepsOptions,
   Invariant,
   RunWorldOptions,

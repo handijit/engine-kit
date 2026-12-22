@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-22
+
+### Added
+
+- `auditDialogs` (`/testing`): the dialogs of an engine that drop what is typed in them without a
+  question: ui's own `FormDialog`, and a `Modal` with fields. app-kit's `WriteFormDialog` (8.4.1) asks.
+
 ## [2.12.0] - 2026-12-22
 
 ### Added
