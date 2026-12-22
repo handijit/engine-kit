@@ -23,7 +23,7 @@ type LikenessLookup = {
     field: string,
     value: string
   ) => readonly string[] | undefined;
-  /** Every live record; read at most once for a run. Without it only the hint fields are asked. */
+  /** Every live record; read at most twice for a run (by title, by values). Without it only the hint fields are asked. */
   readonly all?: () => Iterable<ComparedRecord>;
 };
 
@@ -80,7 +80,9 @@ const push = <K, T>(lists: Map<K, T[]>, key: K, value: T): void => {
  * - by a duplicate hint field (`import.duplicates`: the same phone, the same tax number);
  * - with a duplicate hint, by the same title when no hint field says otherwise (two people of one
  *   name with different phones are two people);
- * - without one, by every value the row gives (a movement of the same day, text and amount).
+ * - by every value the row gives when there is nothing else to ask by: the record has no duplicate
+ *   hint (a movement of the same day, text and amount), or the row fills neither a hint nor the
+ *   title (a lead whose name is worked out, given without a phone) but does give a text.
  */
 const createImportLikeness = (
   record: RecordDefinition,
@@ -109,7 +111,15 @@ const createImportLikeness = (
         formOf(hint, one[hint]) !== formOf(hint, two[hint])
     );
   const isByTitle = hints.length > 0 && isTitled;
-  const isByValues = hints.length === 0;
+  /** Whether a row is compared by all it gives: a date or a choice alone tells no two apart. */
+  const isByValues = (values: Values, given: readonly string[]): boolean =>
+    given.length > 0 &&
+    (hints.length === 0 ||
+      (!hints.some((hint) => isGiven(values[hint])) &&
+        !(isByTitle && isGiven(values[title])) &&
+        given.some((field) =>
+          SHOWN_KINDS.has((record.fields[field] as FieldDef).kind)
+        )));
   const allKey = (fields: readonly string[], values: Values): string =>
     JSON.stringify(fields.map((field) => formOf(field, values[field])));
 
@@ -191,7 +201,7 @@ const createImportLikeness = (
       }
     };
     if (isByTitle && isGiven(values[title])) alike(ofTitle(values), [title]);
-    if (isByValues && given.length > 0) alike(ofValues(given, values), given);
+    if (isByValues(values, given)) alike(ofValues(given, values), given);
     return [...found].map(([id, fields]) => {
       const shown = isTitled ? (get(id) as Values | null)?.[title] : null;
       return {
@@ -214,7 +224,7 @@ const createImportLikeness = (
         keys.set(`${hint} ${formOf(hint, values[hint])}`, [hint]);
     const titleKey = ` ${formOf(title, values[title])}`;
     if (isByTitle && isGiven(values[title])) keys.set(titleKey, [title]);
-    if (isByValues && given.length > 0)
+    if (isByValues(values, given))
       keys.set(`${given.join(" ")} ${allKey(given, values)}`, [...given]);
     let first = row;
     const matched = new Map<number, string[]>();

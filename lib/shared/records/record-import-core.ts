@@ -84,7 +84,7 @@ type RecordImportCoreOptions<Step extends { readonly id: number }> = {
       value: string
     ) => readonly string[] | undefined;
     /**
-     * 2.15: every live record, read at most once for a run: finds the records a row is like by
+     * 2.15: every live record, read at most twice for a run: finds the records a row is like by
      * its title or its values (`createImportLikeness`). Without it only the hint fields are asked.
      */
     readonly all?: () => Iterable<ComparedRecord>;

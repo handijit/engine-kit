@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.21.1] - 2026-12-23
+
+### Fixed
+
+- A record whose title is worked out (a read-only title: a lead named after its person and company) was
+  doubled when the same file was imported twice and a row filled none of the `import.duplicates` fields.
+  Such a row is now compared by every value it gives, as long as one of them is a text; it is marked
+  `isLikelySame` and the user can still add it. A row that fills a hint or the title is compared as before.
+
 ## [2.21.0] - 2026-12-23
 
 ### Added
