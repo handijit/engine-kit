@@ -61,7 +61,16 @@ const shop = (keep?: SampleKeepOptions) => {
     table("shop_job_line", { job_id: id, item_ref: text }),
     table("shop_item", { name: text }),
     table("reminder_task", { subject_id: id }),
-    table("shop_note", { from_id: id })
+    table("shop_note", { from_id: id }),
+    table("treasury_movement", { group_id: text }),
+    table("reminder_followup", {
+      subject_id: id,
+      rule_id: id,
+      last_outcome: text,
+      result_note: text,
+      status: text,
+      close_reason: text,
+    })
   );
   /** Writes a row; the sample's are marked. */
   const put = (
@@ -93,7 +102,13 @@ const shop = (keep?: SampleKeepOptions) => {
     data.transaction(() => keepUsedSamples(data, registry, keep));
   return { ...file, registry, put, settle };
 };
-const JOB_PARTS: SampleKeepOptions = { parts: [["shop_job_line", "job_id"]] };
+const JOB_PARTS: SampleKeepOptions = {
+  // The second is of a module this program does not have.
+  parts: [
+    ["shop_job_line", "job_id"],
+    ["shop_absent", "job_id"],
+  ],
+};
 
 describe("keepUsedSamples (2.17)", () => {
   test("should keep nothing when nobody used the sample", () => {
@@ -165,6 +180,40 @@ describe("keepUsedSamples (2.17)", () => {
     put("shop_note", { id: "trace", from_id: "night" }, false);
     expect(settle()).toEqual([]);
     expect(countSamples(db)).toMatchObject({ reminder_task: 2, shop_note: 1 });
+  });
+
+  test("should keep both legs of a transfer", () => {
+    const { settle, put } = shop();
+    put("treasury_movement", { id: "out", group_id: "g" });
+    put("treasury_movement", { id: "in", group_id: "g" });
+    put("treasury_movement", { id: "other", group_id: "h" });
+    put("treasury_movement", { id: "alone" });
+    put("shop_note", { id: "m1", from_id: "out" }, false);
+    put("shop_note", { id: "m2", from_id: "alone" }, false);
+    expect(
+      settle()
+        .map(({ id: row }) => row)
+        .sort()
+    ).toEqual(["alone", "in", "out"]);
+  });
+
+  test("should let an untouched call go and keep whom somebody called", () => {
+    const { settle, put, db } = shop();
+    const call = {
+      rule_id: "rule",
+      result_note: "",
+      status: "open",
+      subject_id: "c2",
+    };
+    put("reminder_followup", { ...call, id: "night" }, false);
+    expect(settle()).toEqual([]);
+    expect(countSamples(db)).toMatchObject({ reminder_followup: 1 });
+    put(
+      "reminder_followup",
+      { ...call, id: "made", last_outcome: "reached" },
+      false
+    );
+    expect(settle()).toEqual([{ table: "party_contact", id: "c2" }]);
   });
 
   test("should not hold a record for a column that only tells where a row came from", () => {

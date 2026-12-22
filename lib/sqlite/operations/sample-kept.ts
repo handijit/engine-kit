@@ -20,22 +20,54 @@ type SampleKeepOptions = {
 
 /** The shared packages' parts, for the tables a program has. */
 const PARTS: readonly SamplePart[] = [
+  ["assessment_revision", "template_id"],
+  ["asset_countable", "object_id"],
   ["asset_meter_reading", "object_id"],
   ["asset_ownership", "object_id"],
   ["asset_plan_completion", "object_id"],
   ["asset_plan_rule", "object_id"],
   ["asset_type_revision", "type_id"],
+  ["attachment_document", "entity_id"],
   ["attachment_version", "document_id"],
+  ["billingschedule_accrual", "installment_id"],
+  ["billingschedule_accrual", "plan_id"],
+  ["billingschedule_accrual", "schedule_id"],
+  ["billingschedule_accrual", "source_id"],
   ["billingschedule_installment", "plan_id"],
+  ["billingschedule_plan_change", "plan_id"],
+  ["budget_line", "version_id"],
+  ["casefile_stage_plan", "file_id"],
   ["commercialdocument_event", "document_id"],
   ["commercialdocument_line", "document_id"],
   ["commercialdocument_tax", "document_id"],
+  ["commission_extra_payment", "period_id"],
+  ["commission_line", "period_id"],
+  ["commission_multiplier", "revision_id"],
+  ["commission_plan_revision", "plan_id"],
+  ["commission_tier", "revision_id"],
+  ["contract_obligation", "contract_id"],
   ["contract_revision", "contract_id"],
   ["contract_scope_line", "contract_id"],
+  ["contract_visit", "contract_id"],
+  ["costallocation_result", "run_id"],
+  ["customerapproval_attempt", "request_id"],
+  ["customerapproval_evidence", "result_id"],
+  ["customerapproval_request", "subject_id"],
+  ["customerapproval_request_line", "request_id"],
+  ["customerapproval_result", "request_id"],
+  ["customerapproval_result_line", "result_id"],
+  ["customerapproval_withdrawal", "request_id"],
   ["dynamicform_answer", "response_id"],
   ["dynamicform_revision", "template_id"],
+  ["employee_salary", "staff_id"],
   ["employee_staff_skill", "staff_id"],
+  ["employee_team_member", "staff_id"],
   ["entitlement_movement", "package_id"],
+  ["goal_target", "goal_id"],
+  ["manufacturing_operation", "recipe_id"],
+  ["manufacturing_recipe_line", "recipe_id"],
+  ["opportunity_contact_role", "opportunity_id"],
+  ["opportunity_opportunity", "file_id"],
   ["party_account", "contact_id"],
   ["party_account_member", "account_id"],
   ["party_allocation", "credit_id"],
@@ -43,38 +75,76 @@ const PARTS: readonly SamplePart[] = [
   ["party_contact_address", "contact_id"],
   ["party_contact_link", "contact_id"],
   ["party_contact_person", "contact_id"],
+  ["party_contact_tag", "contact_id"],
   ["party_item_due", "movement_id"],
+  ["party_movement", "source_id"],
+  ["party_note", "contact_id"],
+  ["pos_cart_line", "cart_id"],
+  ["pos_payment", "cart_id"],
   ["pricing_rule_row", "revision_id"],
+  ["pricing_tariff_revision", "tariff_id"],
+  ["privacy_destruction_item", "destruction_id"],
   ["privacy_notice_revision", "notice_id"],
+  ["product_axis_value", "axis_id"],
   ["product_barcode", "variant_id"],
+  ["product_component", "product_id"],
   ["product_flag", "product_id"],
   ["product_price_list_line", "price_list_id"],
   ["product_price_list_line", "product_id"],
+  ["product_product_axis", "product_id"],
   ["product_product_code", "product_id"],
   ["product_product_unit", "product_id"],
   ["product_supplier_item", "variant_id"],
   ["product_variant", "product_id"],
+  ["promotion_applied", "subject_id"],
+  ["promotion_rule_scope", "rule_id"],
+  ["route_stop", "route_id"],
   ["safekeeping_custody", "item_id"],
+  ["safekeeping_notice", "item_id"],
   ["safekeeping_period", "item_id"],
   ["scheduling_allocation", "owner_id"],
   ["scheduling_availability", "resource_id"],
+  ["scheduling_calendar_exception", "calendar_id"],
   ["scheduling_resource", "subject_id"],
+  ["scheduling_series", "group_id"],
+  ["scheduling_session", "group_id"],
+  ["scheduling_session", "series_id"],
+  ["stock_item_policy", "variant_id"],
+  ["stock_movement", "source_id"],
   ["stock_movement", "variant_id"],
+  ["stock_reservation", "source_id"],
+  ["stock_serial_event", "serial_id"],
+  ["treasury_cheque_event", "cheque_id"],
+  ["treasury_credit_detail", "account_id"],
+  ["treasury_deposit", "source_id"],
+  ["treasury_deposit_event", "deposit_id"],
+  ["treasury_endorsement", "cheque_id"],
+  ["treasury_expected_receipt", "source_id"],
   ["treasury_movement", "party_movement_id"],
+  ["treasury_movement", "source_id"],
+  ["vehicle_damage_mark", "object_id"],
   ["vehicle_profile", "object_id"],
   ["workflow_transition", "subject_id"],
   ["workorder_coverage", "work_order_id"],
   ["workorder_line", "work_order_id"],
 ];
-const FOLLOWERS: readonly string[] = [
-  "asset_plan_completion",
-  "asset_plan_rule",
-  "communication_interaction",
-  "reminder_decision",
-  "reminder_manual",
-  "reminder_task",
-  "workflow_transition",
-];
+/** Columns whose value the rows of one step share (a transfer's two legs): one keeps the others. */
+const TOGETHER: readonly SamplePart[] = [["treasury_movement", "group_id"]];
+/** The tables the program fills by itself, with the rows of each that are its own work. */
+const FOLLOWERS: ReadonlyMap<string, string> = new Map([
+  ["asset_plan_completion", "TRUE"],
+  ["asset_plan_rule", "TRUE"],
+  ["communication_interaction", "TRUE"],
+  ["reminder_decision", "TRUE"],
+  // A call the night wrote until somebody made it, wrote on it or closed it.
+  [
+    "reminder_followup",
+    "t.rule_id IS NOT NULL AND t.last_outcome IS NULL AND t.result_note = '' AND t.status <> 'dismissed' AND t.close_reason IS NOT 'manual'",
+  ],
+  ["reminder_manual", "TRUE"],
+  ["reminder_task", "TRUE"],
+  ["workflow_transition", "TRUE"],
+]);
 const LOOSE: readonly string[] = [
   "stock_movement.source_id",
   "stock_movement.source_line_id",
@@ -98,6 +168,7 @@ type Link = {
 type Table = {
   readonly name: string;
   readonly key: string;
+  readonly columns: ReadonlySet<string>;
   readonly links: readonly Link[];
   readonly isWorkedOut: boolean;
 };
@@ -125,7 +196,10 @@ const keepUsedSamples = (
   { parts = [], followers = [], loose = [] }: SampleKeepOptions = {}
 ): readonly Marked[] => {
   const { db } = data;
-  const follows = new Set([...FOLLOWERS, ...followers]);
+  const follows = new Map([
+    ...FOLLOWERS,
+    ...followers.map((name) => [name, "TRUE"] as const),
+  ]);
   const isLoose = new Set([...LOOSE, ...loose]);
   const tableOf = ({
     class: kind,
@@ -144,6 +218,7 @@ const keepUsedSamples = (
     return {
       name,
       key,
+      columns: new Set(Object.keys(columns)),
       isWorkedOut: WORKED_OUT.has(kind),
       links: Object.entries(columns)
         .filter(
@@ -187,8 +262,8 @@ const keepUsedSamples = (
   }
 
   const inSample = "IN (SELECT row_id FROM data_sample)";
-  /** The rows of a table without the mark that name a marked one. */
-  const leaning = ({ key, links, name }: Table): Row[] => {
+  /** The rows of a table without the mark that name a marked one; `only` narrows them. */
+  const leaning = ({ key, links, name }: Table, only: string): Row[] => {
     if (links.length === 0) return [];
     const named = links.map(({ column, isJson, isPlain }) =>
       isJson
@@ -197,7 +272,7 @@ const keepUsedSamples = (
     );
     return db
       .prepare(
-        `SELECT t.* FROM "${name}" t WHERE (${named.join(" OR ")})
+        `SELECT t.* FROM "${name}" t WHERE (${named.join(" OR ")}) AND (${only})
           AND NOT EXISTS (SELECT 1 FROM data_sample s WHERE s.table_name = '${name}' AND s.row_id = t."${key}")`
       )
       .all() as Row[];
@@ -220,11 +295,21 @@ const keepUsedSamples = (
     sample.delete(id);
   };
   for (const table of tables.values())
-    if (!table.isWorkedOut && !follows.has(table.name))
-      for (const row of leaning(table)) named(table, row).forEach(keep);
+    if (!table.isWorkedOut)
+      for (const row of leaning(
+        table,
+        `NOT (${follows.get(table.name) ?? "FALSE"})`
+      ))
+        named(table, row).forEach(keep);
 
   const wholes = [
-    ...[...PARTS, ...parts].flatMap(([name, column]) => {
+    ...[
+      // A program's version of a shared package may not have the column yet.
+      ...PARTS.filter(([name, column]) =>
+        tables.get(name)?.columns.has(column)
+      ),
+      ...parts,
+    ].flatMap(([name, column]) => {
       const table = tables.get(name);
       return table === undefined ? [] : [{ table, column }];
     }),
@@ -242,6 +327,17 @@ const keepUsedSamples = (
       `SELECT t."${key}" AS id FROM "${name}" t WHERE t."${column}" = ?`
     ),
   }));
+  const together = TOGETHER.flatMap(([name, column]) =>
+    tables.has(name)
+      ? [
+          {
+            name,
+            column,
+            rows: db.prepare(`SELECT id FROM "${name}" WHERE "${column}" = ?`),
+          },
+        ]
+      : []
+  );
   // The list grows while it is walked, until nothing more is needed.
   for (const { table: name, id } of kept) {
     const table = tables.get(name) as Table;
@@ -249,6 +345,12 @@ const keepUsedSamples = (
       .prepare(`SELECT * FROM "${name}" WHERE "${table.key}" = ?`)
       .get(id) as Row | undefined;
     if (row !== undefined) named(table, row).forEach(keep);
+    for (const step of together)
+      if (step.name === name)
+        for (const leg of step.rows.all(
+          (row?.[step.column] ?? null) as string | null
+        ) as { id: string }[])
+          keep(leg.id);
     for (const whole of wholes)
       for (const part of whole.rows.all(id) as { id: string }[])
         // A worked-out row with a record's id (what is left of a debt) is that record's.
@@ -264,9 +366,10 @@ const keepUsedSamples = (
 
   for (let isMore = true; isMore;) {
     isMore = false;
-    for (const table of tables.values()) {
-      if (!follows.has(table.name)) continue;
-      const rows = leaning(table);
+    for (const [name, own] of follows) {
+      const table = tables.get(name);
+      if (table === undefined) continue;
+      const rows = leaning(table, own);
       if (rows.length === 0) continue;
       isMore = true;
       markSample(

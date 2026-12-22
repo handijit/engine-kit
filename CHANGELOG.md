@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.17.1] - 2026-12-22
+
+### Fixed
+
+- `sample.clear` left a kept record without its parts when an engine did not name them: a kept sale lost
+  its payments, stock and debt, a kept group its sessions, a kept person their notes and tags. The parts of
+  all the shared domain packages are known now (sales, documents, accounts, till, schedules, contracts,
+  approvals and more), and both legs of a transfer stay together. An engine's own list may stay.
+- A follow-up the night wrote for a sample person kept that person. One that nobody has touched goes with
+  the sample; one somebody called, wrote on or closed is the business's and keeps the person.
+
+### Added
+
+- `auditSampleRemoval` (`/testing`): clears the sample and names what that broke: a link to a row that
+  went, a record that stayed without amounts written for it, a balance that is not its movements' sum.
+
 ## [2.17.0] - 2026-12-22
 
 ### Changed

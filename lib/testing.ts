@@ -9,6 +9,8 @@ import type {
   AuditedRecord,
   RecordFieldAuditOptions,
 } from "./testing/audit-record-fields";
+import { auditSampleRemoval } from "./testing/audit-sample-removal";
+import type { SampleRemovalAuditOptions } from "./testing/audit-sample-removal";
 import { createRandom } from "./testing/create-random";
 import { createTransactionAudit } from "./testing/create-transaction-audit";
 import type {
@@ -36,6 +38,7 @@ export {
   auditDialogs,
   auditEngineChannels,
   auditRecordFields,
+  auditSampleRemoval,
   checkInvariants,
   checkWorlds,
   createRandom,
@@ -55,6 +58,7 @@ export type {
   Invariant,
   RecordFieldAuditOptions,
   RunWorldOptions,
+  SampleRemovalAuditOptions,
   TransactionAudit,
   WorldResult,
   WorldStep,

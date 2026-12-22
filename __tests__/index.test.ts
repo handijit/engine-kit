@@ -117,6 +117,7 @@ const TESTING_EXPORTS = [
   "auditDialogs",
   "auditEngineChannels",
   "auditRecordFields",
+  "auditSampleRemoval",
   "checkInvariants",
   "checkWorlds",
   "createRandom",
