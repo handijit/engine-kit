@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { expect, it } from "vitest";
 
-import { column, defineSchema } from "../../lib/sqlite";
+import { column, defineSchema, defineSectorSchema } from "../../lib/sqlite";
 
 const SCHEMA = defineSchema("shop_", {
   client: {
@@ -109,4 +109,26 @@ it("makes the tables and declares them from the same words", () => {
   );
   expect(SCHEMA.sql).toContain("status TEXT NOT NULL DEFAULT 'open' CHECK");
   expect(SCHEMA.sql).toContain("REFERENCES shop_client (id) ON DELETE CASCADE");
+});
+
+it("makes a sector's tables under its own prefix, with no settings table", () => {
+  const sector = defineSectorSchema("deneme", {
+    note: {
+      columns: { body: column.required },
+      search: ["body"],
+      unique: [["body"]],
+    },
+  });
+  const db = new DatabaseSync(":memory:");
+  db.exec(sector.sql);
+  expect(
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+  ).toEqual([{ name: "paket_deneme_note" }]);
+  expect(sector.tables).toEqual([sector.table.note]);
+  expect(sector.table.note).toMatchObject({
+    name: "paket_deneme_note",
+    class: "package",
+    rule: "main",
+  });
+  db.close();
 });

@@ -112,8 +112,13 @@ import type {
   TransferImportKind,
   TransferOpsOptions,
 } from "./sqlite/operations/transfer-ops";
-import { column, defineSchema } from "./sqlite/schema";
-import type { EngineSchema, SchemaColumn, SchemaTable } from "./sqlite/schema";
+import { column, defineSchema, defineSectorSchema } from "./sqlite/schema";
+import type {
+  EngineSchema,
+  SchemaColumn,
+  SchemaTable,
+  SectorSchema,
+} from "./sqlite/schema";
 import {
   allOf,
   flagClause,
@@ -136,6 +141,7 @@ export {
   allOf,
   column,
   defineSchema,
+  defineSectorSchema,
   companyLetterhead,
   createCompanyClock,
   createDailyCounter,
@@ -178,6 +184,7 @@ export type {
   EngineSchema,
   SchemaColumn,
   SchemaTable,
+  SectorSchema,
   TableChange,
   TableRecordSpec,
   TableView,

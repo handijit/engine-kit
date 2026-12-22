@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.20.0] - 2026-12-23
+
+### Added
+
+- `defineSectorSchema("dis", { chart: { columns } })`: a program's own `paket_<sector>_` tables, their SQL and
+  their declarations from one place, as `defineSchema` writes an engine's.
+
 ## [2.19.0] - 2026-12-22
 
 ### Added

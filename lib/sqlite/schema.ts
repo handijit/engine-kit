@@ -208,6 +208,37 @@ type EngineSchema<Name extends string> = {
   readonly tables: readonly TableDefinition[];
 };
 
+/** A schema's tables declared for the store, by short name. */
+const declare = <Name extends string>(
+  prefix: string,
+  tables: Readonly<Record<Name, SchemaTable>>,
+  classOf: (
+    table: SchemaTable
+  ) => Pick<TableDefinition, "class"> & { readonly rule?: "main" }
+): Readonly<Record<Name, TableDefinition>> =>
+  Object.fromEntries(
+    Object.entries<SchemaTable>(tables).map(([short, table]) => [
+      short,
+      defineTable({
+        name: `${prefix}${short}`,
+        prefix,
+        ...classOf(table),
+        columns: Object.fromEntries(
+          Object.entries(table.columns).map(([of, { spec }]) => [of, spec])
+        ),
+        ...(table.search === undefined ? {} : { search: table.search }),
+        ...(table.key === undefined ? {} : { key: table.key }),
+      }),
+    ])
+  ) as Readonly<Record<Name, TableDefinition>>;
+const sqlOf = (
+  prefix: string,
+  tables: Readonly<Record<string, SchemaTable>>
+): readonly string[] =>
+  Object.entries(tables).map(([short, spec]) =>
+    tableSql(`${prefix}${short}`, spec)
+  );
+
 /**
  * An engine's own tables, each written once: `defineSchema("salon_", { client: { columns: … } })`
  * makes `salon_client`. What a published engine's step says never changes: a later table is a new
@@ -218,34 +249,44 @@ const defineSchema = <Name extends string>(
   tables: Readonly<Record<Name, SchemaTable>>
 ): EngineSchema<Name> => {
   const setting = settingTable(prefix);
-  const entries = Object.entries<SchemaTable>(tables);
   const table = Object.freeze({
     setting: setting.table,
-    ...Object.fromEntries(
-      entries.map(([short, { class: kind = "main", columns, search, key }]) => [
-        short,
-        defineTable({
-          name: `${prefix}${short}`,
-          prefix,
-          class: kind,
-          columns: Object.fromEntries(
-            Object.entries(columns).map(([of, { spec }]) => [of, spec])
-          ),
-          ...(search === undefined ? {} : { search }),
-          ...(key === undefined ? {} : { key }),
-        }),
-      ])
-    ),
+    ...declare(prefix, tables, ({ class: kind = "main" }) => ({ class: kind })),
   }) as Readonly<Record<Name | "setting", TableDefinition>>;
   return Object.freeze({
-    sql: [
-      setting.step,
-      ...entries.map(([short, spec]) => tableSql(`${prefix}${short}`, spec)),
-    ].join("\n\n"),
+    sql: [setting.step, ...sqlOf(prefix, tables)].join("\n\n"),
     table,
     tables: Object.freeze(Object.values<TableDefinition>(table)),
   });
 };
 
-export type { EngineSchema, SchemaColumn, SchemaTable };
-export { column, defineSchema };
+/** A sector's tables (`defineSectorSchema`). */
+type SectorSchema<Name extends string> = {
+  /** Every table's `CREATE TABLE` and indexes: a migration step of `defineSectorModule`. */
+  readonly sql: string;
+  readonly table: Readonly<Record<Name, TableDefinition>>;
+  readonly tables: readonly TableDefinition[];
+};
+
+/**
+ * A program's own tables beside its engine's, written as `defineSchema` writes the engine's:
+ * `defineSectorSchema("dis", { chart: { columns: … } })` makes `paket_dis_chart`. Its settings are
+ * the engine's (`sector.<id>.*`), so it has no settings table.
+ */
+const defineSectorSchema = <Name extends string>(
+  sector: string,
+  tables: Readonly<Record<Name, Omit<SchemaTable, "class" | "key">>>
+): SectorSchema<Name> => {
+  const prefix = `paket_${sector}_`;
+  const table = Object.freeze(
+    declare(prefix, tables, () => ({ class: "package", rule: "main" }))
+  );
+  return Object.freeze({
+    sql: sqlOf(prefix, tables).join("\n\n"),
+    table,
+    tables: Object.freeze(Object.values<TableDefinition>(table)),
+  });
+};
+
+export type { EngineSchema, SchemaColumn, SchemaTable, SectorSchema };
+export { column, defineSchema, defineSectorSchema };

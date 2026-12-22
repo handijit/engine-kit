@@ -80,6 +80,7 @@ const SQLITE_EXPORTS = [
   "createDailyCounter",
   "createSettingStore",
   "defineSchema",
+  "defineSectorSchema",
   "column",
   "flagClause",
   "rangeClause",
