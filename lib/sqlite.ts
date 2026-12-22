@@ -32,6 +32,7 @@ import type {
   EngineModule,
   EngineModuleSpec,
   MigrateModulesOptions,
+  ModuleFiles,
   ModuleMigrationReport,
 } from "./sqlite/engine-modules";
 import type { RecordImportStep } from "./sqlite/records/record-import";
@@ -180,6 +181,7 @@ export type {
   EngineOperations,
   EngineWorld,
   MigrateModulesOptions,
+  ModuleFiles,
   ModuleMigrationReport,
   RecordImportStep,
   RecordOps,

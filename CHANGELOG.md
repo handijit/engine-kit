@@ -6,6 +6,25 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-22
+
+### Added
+
+- A module names the files its rows refer to (`defineEngineModule({ files })`, `ModuleFiles`), and
+  `createEngineDataHost` gives them to every backup: an engine that does not pass `attachments` no longer
+  loses them without a word.
+- `attachments` takes `AttachmentRef`s: a file with the name the user knows, for saying which one is
+  missing from a backup.
+
+### Changed
+
+- `@handijitcom/data` 2.11 or later.
+
+### Fixed
+
+- A backup whose module tables a newer version wrote is refused before the restore. The data was replaced
+  first, and the program could not open it.
+
 ## [2.4.1] - 2026-12-22
 
 ### Fixed

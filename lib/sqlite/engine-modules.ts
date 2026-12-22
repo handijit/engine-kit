@@ -3,7 +3,11 @@ import {
   DATA_TABLES,
   schemaTable,
 } from "@handijitcom/data";
-import type { TableDefinition, TableRegistry } from "@handijitcom/data";
+import type {
+  AttachmentRef,
+  TableDefinition,
+  TableRegistry,
+} from "@handijitcom/data";
 import {
   migrateDataTables,
   migrateModule,
@@ -23,6 +27,14 @@ import type {
 type EngineLayer =
   "infrastructure" | "connector" | "domain" | "engine" | "sector";
 
+/**
+ * The files outside the database that a module's rows refer to (a photo, a contract), each with the
+ * name the user knows. The module says it itself, so an engine cannot forget them:
+ * `createEngineDataHost` gives every module's files to the backup. Read from a backup's copy as well: a
+ * file made before the module has none of its tables, and answers [].
+ */
+type ModuleFiles = (db: SqlConnection) => readonly (string | AttachmentRef)[];
+
 /** What a package declares about its tables for the program's migration chain. */
 type EngineModuleSpec = {
   /** The package's short name (catalog §2.6: `product`, `stock`, `stocksales`); its prefix is `<name>_`. */
@@ -40,6 +52,7 @@ type EngineModuleSpec = {
   adopt?: ModuleAdoption;
   /** The modules whose tables its tables reference, which migrate first. */
   after?: readonly string[];
+  files?: ModuleFiles;
 };
 
 /** A checked, frozen module (`defineEngineModule`). */
@@ -51,6 +64,7 @@ type EngineModule = {
   readonly steps: readonly ModuleStep[];
   readonly adopt?: ModuleAdoption;
   readonly after: readonly string[];
+  readonly files?: ModuleFiles;
 };
 
 /**
@@ -173,6 +187,7 @@ const defineEngineModule = (spec: EngineModuleSpec): EngineModule => {
     steps: Object.freeze([...spec.steps]),
     ...(spec.adopt === undefined ? {} : { adopt: spec.adopt }),
     after: Object.freeze([...after]),
+    ...(spec.files === undefined ? {} : { files: spec.files }),
   });
 };
 
@@ -324,6 +339,7 @@ export type {
   EngineModule,
   EngineModuleSpec,
   MigrateModulesOptions,
+  ModuleFiles,
   ModuleMigrationReport,
 };
 export {

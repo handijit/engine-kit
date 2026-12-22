@@ -3,7 +3,11 @@ import {
   createImportBatchStore,
   importBatchTableSql,
 } from "@handijitcom/data/node";
-import type { ImportBatchStore, TableDefinition } from "@handijitcom/data";
+import type {
+  AttachmentRef,
+  ImportBatchStore,
+  TableDefinition,
+} from "@handijitcom/data";
 import type {
   Database,
   DataEngine,
@@ -90,13 +94,6 @@ type SectorData = {
   readonly operations?: (world: EngineWorld) => EngineOperations;
 };
 
-/**
- * A stored file's name of any type. data's own check knows only images and PDF, so an engine's
- * other documents would be left out of every backup without a word.
- */
-const isPlainFileName = (name: string): boolean =>
-  /^[a-z0-9-]+\.[a-z0-9]{1,8}$/.test(name);
-
 /** Options of `createEngineDataHost`. */
 type EngineDataHostOptions = {
   /** The engine (`ENGINE`): its catalog short name (the file `<name>.db`) and its tables' prefix. */
@@ -120,13 +117,12 @@ type EngineDataHostOptions = {
   /** The clock in milliseconds; default `Date.now()`. */
   now?: () => number;
   /**
-   * The attachment file names the data refers to (`attachmentFileNames(db.raw)` of
-   * `@handijitcom/domain-attachment/sqlite`), read from the file a backup copies: a backup's
-   * snapshot (`copy-to`) then names them, and `createBackupService` packs them with the
-   * database, whatever their type: only a name that is not a plain `<name>.<extension>` (a path) is
-   * passed over. Default none.
+   * The files outside the database that the engine's own data refers to, beside those the modules name
+   * (`EngineModule.files`), by name or with the name the user knows (`AttachmentRef`). Read from
+   * the file a backup copies: `createBackupService` packs them with the database, whatever their
+   * type, and says which one is missing. Default none.
    */
-  attachments?: (db: Database) => readonly string[];
+  attachments?: (db: Database) => readonly (string | AttachmentRef)[];
   /**
    * The data file is encrypted (a health program): `init` must then carry a `dataKey`, which
    * app-kit's `startProgram({ encryption })` gives. Default false: a plain SQLite file.
@@ -362,9 +358,15 @@ const createEngineDataHost = ({
       ),
     }),
     emptySummary: { counts: {} },
-    ...(attachments === undefined
-      ? {}
-      : { attachments, isSafeAttachment: isPlainFileName }),
+    // A newer version's tables refuse the backup here, while the data is still in place.
+    checkCandidate: (db) => {
+      migrateModules(db.raw, chain, { transaction: db.transaction });
+    },
+    // The modules' first: they know the user's name of a file the engine may name as well.
+    attachments: (db) => [
+      ...chain.flatMap((module) => module.files?.(db.raw) ?? []),
+      ...(attachments?.(db) ?? []),
+    ],
     ...(encrypted === undefined ? {} : { encrypted }),
     ...(onRestored === undefined ? {} : { onRestored }),
     ...(now === undefined ? {} : { now }),

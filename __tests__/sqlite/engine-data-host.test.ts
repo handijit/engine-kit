@@ -7,12 +7,13 @@ import { createDataKey } from "@handijitcom/data/node";
 import type { DataHost, RestoredData } from "@handijitcom/data/node";
 import { purgeRecord } from "@handijitcom/data/sqlite";
 import type { DataKey, DataReply, DataRequest } from "@handijitcom/data";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { defineRecord, recordTable } from "../../lib/index";
 import {
   createEngineDataHost,
   createSettingStore,
+  defineEngineModule,
   defineRecordsModule,
   defineSectorModule,
   settingsOps,
@@ -389,6 +390,66 @@ describe("createEngineDataHost", () => {
       result: [],
     });
     plain.close();
+  });
+
+  // Guard: the module tables' version was read only after the backup had replaced the data.
+  test("should refuse a newer version's backup while the data is in place", () => {
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [MODULE],
+      records: [CATEGORY, PRODUCT],
+    });
+    const { op, ask, data } = open(host);
+    const copy = join(data, "kopya.db");
+    ask({ type: "copy-to", path: copy });
+    expect(ask({ type: "check-copy", path: copy })).toMatchObject({ ok: true });
+    op("products:save", { code: "A1", name: "Ayran" });
+    const newer = new DatabaseSync(copy);
+    newer.exec("UPDATE demo_schema SET version = 999");
+    newer.close();
+    for (const type of ["check-copy", "replace-with"] as const)
+      expect(ask({ type, path: copy })).toMatchObject({
+        ok: false,
+        error: { code: "SCHEMA_TOO_NEW" },
+      });
+    expect(op("products:list", {})).toMatchObject({ total: 1 });
+    host.close();
+  });
+
+  // Guard: an engine that did not pass `attachments` lost its files from every backup.
+  test("should name the files of its modules without being told", () => {
+    const files = vi.fn((db: { prepare: unknown }) =>
+      typeof db.prepare === "function"
+        ? [{ name: "a1.docx", label: "Sözleşme.docx" }]
+        : []
+    );
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [
+        defineEngineModule({
+          name: "papers",
+          layer: "domain",
+          steps: ["CREATE TABLE papers_sheet (id TEXT PRIMARY KEY);"],
+          files,
+        }),
+        MODULE,
+      ],
+      records: [CATEGORY, PRODUCT],
+      attachments: () => ["a1.docx", "b2.txt"],
+    });
+    const { ask, data } = open(host);
+    expect(
+      ask({ type: "copy-to", path: join(data, "kopya.db") })
+    ).toMatchObject({
+      result: {
+        attachments: ["a1.docx", "b2.txt"],
+        references: [
+          { name: "a1.docx", label: "Sözleşme.docx" },
+          { name: "b2.txt" },
+        ],
+      },
+    });
+    host.close();
   });
 
   test("should count a record whose table a copy does not have yet as none", () => {
