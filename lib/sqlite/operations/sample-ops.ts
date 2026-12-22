@@ -1,4 +1,4 @@
-import type { TableRegistry } from "@handijitcom/data";
+import type { TableDefinition, TableRegistry } from "@handijitcom/data";
 import {
   countSamples,
   isSampleable,
@@ -91,10 +91,26 @@ const keyedTables = (
     .filter((table) => table.key.length === 1 && isSampleable(table.name))
     .map((table) => ({ table: table.name, key: table.key[0] as string }));
 
+/** The classes whose rows are the program's own: a number series, a total, a code list. */
+const TECHNICAL: ReadonlySet<TableDefinition["class"]> = new Set([
+  "auxiliary",
+  "derived",
+  "reference",
+]);
+
+/**
+ * Whether a table's rows are records a person would count: not the program's own rows, not its
+ * settings (`<engine>_setting` with `value_json`, ORTAK §10).
+ */
+const isCounted = ({ class: kind, name, columns }: TableDefinition): boolean =>
+  !TECHNICAL.has(kind) &&
+  !(name.endsWith("_setting") && Object.hasOwn(columns, "value_json"));
+
 /**
  * The sample data's operations (ORTAK §11): `sample.load` runs the program's script in one
- * transaction and marks every row it wrote, `sample.clear` removes exactly those rows,
- * `sample.status` counts them. A script an operation refuses is `BLOCKED` (`sampleRefused`, the
+ * transaction and marks every row it wrote, `sample.clear` removes exactly those rows. The
+ * `rows` each answers, and `sample.status`, count the records among them: the number series, a
+ * derived total or a setting the script left goes with the sample too, but nobody entered it. A script an operation refuses is `BLOCKED` (`sampleRefused`, the
  * operation's code and sentence in `details`) and leaves nothing behind.
  */
 const sampleOps = <Extra extends object = object>(
@@ -137,8 +153,18 @@ const sampleOps = <Extra extends object = object>(
       answer?.ok === true && "value" in answer ? answer.value : answer
     ) as T;
   };
+  const counted = new Set(
+    registry
+      .list()
+      .filter(isCounted)
+      .map((table) => table.name)
+  );
+  const marks = (): [string, number][] => Object.entries(countSamples(data.db));
   const total = (): number =>
-    Object.values(countSamples(data.db)).reduce((sum, count) => sum + count, 0);
+    marks().reduce(
+      (sum, [table, count]) => (counted.has(table) ? sum + count : sum),
+      0
+    );
   const keysOf = ({ table, key }: { table: string; key: string }): string[] =>
     (
       data.db.prepare(`SELECT "${key}" AS key FROM "${table}"`).all() as {
@@ -155,7 +181,7 @@ const sampleOps = <Extra extends object = object>(
       input: noInput(world.texts),
       write: true,
       run: () => {
-        if (total() > 0)
+        if (marks().length > 0)
           throw new EngineError(sentences.sampleLoaded, "CONFLICT", {
             details: { reason: "sampleLoaded" },
           });
@@ -172,15 +198,13 @@ const sampleOps = <Extra extends object = object>(
           has: world.isModuleOn,
         });
         undo.clear();
-        let rows = 0;
         for (const keyed of tables) {
           const seen = before.get(keyed.table) as Set<string>;
           const added = keysOf(keyed).filter((id) => !seen.has(id));
           if (added.length === 0) continue;
           markSample(data, keyed.table, added);
-          rows += added.length;
         }
-        return { rows };
+        return { rows: total() };
       },
     }),
     [names.clear]: operation({

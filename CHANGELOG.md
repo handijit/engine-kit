@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-22
+
+### Fixed
+
+- `sampleOps` counted every row it marked, so Ayarlar said "29 örnek kayıt" for 28: the number
+  series the sample started was one of them. `rows` counts the records; the series, derived
+  totals and settings are still marked and removed with the sample.
+- `companyLetterhead`'s `name` is always a text (empty while the file has no company, which a
+  document still reports as `company.name` missing), so `document-theme`'s `DocumentCompany`
+  takes the letterhead without a cast.
+
 ## [2.2.1] - 2026-12-22
 
 ### Fixed

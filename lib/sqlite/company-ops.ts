@@ -123,9 +123,13 @@ const companyLogoUrl = (data: DataContext): string | null => {
     : `data:${logo.mime};base64,${Buffer.from(logo.bytes).toString("base64")}`;
 };
 
-/** The company as a printout heads with it (`companyLetterhead`); a structure, no theme's type. */
+/**
+ * The company as a printout heads with it (`companyLetterhead`): a structure, no theme's type,
+ * that `@handijitcom/document-theme`'s `DocumentCompany` takes as it is.
+ */
 type CompanyLetterhead = {
-  readonly name?: string;
+  /** Empty while the file is not set up as a company. */
+  readonly name: string;
   readonly legalName?: string | null;
   readonly address?: string | null;
   readonly taxOffice?: string | null;
@@ -185,12 +189,12 @@ const addressLine = (company: CompanyRow): string | null => {
  * The company's identity as every printout heads with it (ORTAK §15), in the shape of
  * `@handijitcom/document-theme`'s `DocumentCompany`, the address with its postal code, district
  * and city. A file not set up as a company yet gives
- * none of it: the document then names `company.name` as missing.
+ * an empty name and nothing else: the document then names `company.name` as missing.
  */
 const companyLetterhead = (data: DataContext): CompanyLetterhead => {
   const company = readCompany(data);
   return company === null
-    ? {}
+    ? { name: "" }
     : {
         name: company.name,
         legalName: textOrNull(company.legal_name),

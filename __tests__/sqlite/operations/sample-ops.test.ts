@@ -79,8 +79,19 @@ describe("sampleOps", () => {
     );
     const { sample, names, ops, undo, db } = file;
     ops["category:save"]?.({ name: "Gerçek", code: "G-1" });
-    // The category, the setting and the number series the script started.
-    expect(valueOf(sample["sample.load"]?.())).toEqual({ rows: 3 });
+    // One record: the setting and the number series the script left are marked, not counted.
+    expect(valueOf(sample["sample.load"]?.())).toEqual({ rows: 1 });
+    expect(
+      db
+        .prepare(
+          "SELECT table_name AS name FROM data_sample ORDER BY table_name"
+        )
+        .all()
+    ).toEqual([
+      { name: "data_sequence" },
+      { name: "shop_setting" },
+      { name: "test_category" },
+    ]);
     expect(moments.map((moment) => moment.slice(0, 16))).toEqual([
       "2026-11-01T06:00",
       "2026-11-02T11:30",
@@ -88,7 +99,7 @@ describe("sampleOps", () => {
     ]);
     // No step of the script's own is left for "Geri al".
     expect(undo.steps()).toEqual([]);
-    expect(valueOf(sample["sample.status"]?.())).toEqual({ rows: 3 });
+    expect(valueOf(sample["sample.status"]?.())).toEqual({ rows: 1 });
     expect(sample["sample.load"]?.()).toMatchObject({
       code: "CONFLICT",
       details: { reason: "sampleLoaded" },
@@ -99,7 +110,7 @@ describe("sampleOps", () => {
         "SELECT row_id AS id FROM data_sample WHERE table_name = 'test_category'"
       )
       .all() as { id: string }[];
-    expect(valueOf(sample["sample.clear"]?.())).toEqual({ rows: 3 });
+    expect(valueOf(sample["sample.clear"]?.())).toEqual({ rows: 1 });
     expect(cleared[0]?.rowIds("test_category")).toEqual([marked?.id]);
     expect(cleared[0]?.rowIds("test_product")).toEqual([]);
     expect(undo.steps()).toEqual([]);

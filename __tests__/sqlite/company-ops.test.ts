@@ -246,7 +246,19 @@ describe("the company's operations", () => {
 
   test("should give a printout the company's letterhead", () => {
     const { data } = openOperationWorld();
-    expect(companyLetterhead(data)).toEqual({});
+    // As `document-theme`'s `DocumentCompany` asks for it, without a cast; an empty name is
+    // what doc-template reports as missing.
+    const letterhead: {
+      name: string;
+      legalName?: string | null;
+      address?: string | null;
+      taxOffice?: string | null;
+      taxNumber?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      logo?: string | null;
+    } = companyLetterhead(data);
+    expect(letterhead).toEqual({ name: "" });
     const company = initCompany(data, {
       id: REGISTRY_ID,
       name: "Demir",
