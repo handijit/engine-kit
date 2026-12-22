@@ -122,6 +122,7 @@ const TESTING_EXPORTS = [
   "checkWorlds",
   "createRandom",
   "createTransactionAudit",
+  "dataTables",
   "generateSteps",
   "runWorld",
   "shrinkSteps",

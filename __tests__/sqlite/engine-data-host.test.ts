@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { createDataKey } from "@handijitcom/data/node";
+import type * as DataNode from "@handijitcom/data/node";
 import type { DataHost, RestoredData } from "@handijitcom/data/node";
 import { purgeRecord } from "@handijitcom/data/sqlite";
 import type { DataKey, DataReply, DataRequest } from "@handijitcom/data";
@@ -21,6 +22,20 @@ import {
 } from "../../lib/sqlite";
 import type { EngineWorld } from "../../lib/sqlite";
 import { CATEGORY, PRODUCT } from "../support/records";
+
+const { given } = vi.hoisted(() => ({
+  given: [] as (readonly string[] | undefined)[],
+}));
+vi.mock("@handijitcom/data/node", async (importOriginal) => {
+  const actual = await importOriginal<typeof DataNode>();
+  return {
+    ...actual,
+    createDataHost: (options: Parameters<typeof actual.createDataHost>[0]) => {
+      given.push(options.takenWhenFull);
+      return actual.createDataHost(options);
+    },
+  };
+});
 
 const ENGINE = { name: "demo", prefix: "demo_" } as const;
 const MODULE = defineRecordsModule({
@@ -222,6 +237,18 @@ describe("createEngineDataHost", () => {
       expect(
         readFileSync(join(data, "veri", name)).toString("latin1")
       ).not.toMatch(/Ayran|SQLite format/);
+  });
+
+  test("should tell data's host which channels a full file still takes", () => {
+    const base = { engine: ENGINE, modules: [MODULE], records: [CATEGORY] };
+    given.length = 0;
+    createEngineDataHost(base);
+    createEngineDataHost({
+      ...base,
+      encrypted: true,
+      takenWhenFull: ["shell.day.start"],
+    });
+    expect(given).toEqual([undefined, ["shell.day.start"]]);
   });
 
   test("should read each input by its channel's schema before the operation runs", () => {

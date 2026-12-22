@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-22
+
+### Added
+
+- `createEngineDataHost({ takenWhenFull })`: the channels whose writes a full encrypted file still takes
+  (data 2.17.0): the day's start, and what destroys records to make room.
+- `/testing` `dataTables(db)`: the tables of a file that keep rows, without the full-text indexes and the
+  tables those keep for themselves.
+
 ## [2.17.2] - 2026-12-22
 
 ### Fixed

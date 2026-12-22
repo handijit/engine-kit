@@ -139,6 +139,11 @@ type EngineDataHostOptions = {
    */
   encrypted?: boolean;
   /**
+   * The channels whose writes a full encrypted file still takes (data 2.17): the day's start, and what
+   * destroys records to make room. Any other write that would grow it is refused.
+   */
+  takenWhenFull?: readonly string[];
+  /**
    * The data was restored from a backup: destroy again what `destroyed` names, through the
    * engine's own operations (`engine.ops[channel](input)`). Asked again at the next start until
    * it returns.
@@ -243,6 +248,7 @@ const createEngineDataHost = ({
   attachments,
   beforeWrite,
   encrypted,
+  takenWhenFull,
   onRestored,
   texts,
 }: EngineDataHostOptions): DataHost => {
@@ -382,6 +388,7 @@ const createEngineDataHost = ({
       ...(attachments?.(db) ?? []),
     ],
     ...(encrypted === undefined ? {} : { encrypted }),
+    ...(takenWhenFull === undefined ? {} : { takenWhenFull }),
     ...(onRestored === undefined ? {} : { onRestored }),
     ...(now === undefined ? {} : { now }),
   });

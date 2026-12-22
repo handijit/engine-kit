@@ -17,6 +17,7 @@ import type {
   AuditedConnection,
   TransactionAudit,
 } from "./testing/create-transaction-audit";
+import { dataTables } from "./testing/data-tables";
 import {
   checkInvariants,
   checkWorlds,
@@ -43,6 +44,7 @@ export {
   checkWorlds,
   createRandom,
   createTransactionAudit,
+  dataTables,
   generateSteps,
   runWorld,
   shrinkSteps,
