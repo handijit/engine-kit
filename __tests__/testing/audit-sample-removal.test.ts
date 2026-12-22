@@ -61,6 +61,12 @@ const shop = () => {
       "derived",
       ["movement_id"]
     ),
+    table(
+      "asset_search_row",
+      { rowid: { type: "integer" }, object_id: id },
+      "auxiliary",
+      ["rowid"]
+    ),
     table("shop_sale", { contact_id: id, extra_json: { type: "json" } }),
     table("shop_payment", { sale_id: id, tags: { type: "json" }, amount })
   );
@@ -97,7 +103,7 @@ const shop = () => {
       clear: () => db.exec(removal),
       ...options,
     });
-  return { put, audit };
+  return { db, put, audit };
 };
 const ALL = `DELETE FROM shop_payment; DELETE FROM shop_sale; DELETE FROM party_open_item;
   DELETE FROM party_balance; DELETE FROM party_movement; DELETE FROM party_account; DELETE FROM party_contact`;
@@ -176,6 +182,23 @@ describe("auditSampleRemoval (2.17.1)", () => {
     ).toEqual([
       "party_balance is not the sum of party_movement for a1",
       "party_open_item is not the sum of party_movement for m1",
+    ]);
+  });
+
+  test("should name an index that is not its rows', and never read a number as a name", () => {
+    const { audit, db, put } = shop();
+    for (const row of [1, 2, 3])
+      put("asset_search_row", { rowid: row, object_id: `o${String(row)}` });
+    db.exec(`CREATE VIRTUAL TABLE asset_object_fts USING fts5 (text, content = '', contentless_delete = 1);
+      INSERT INTO asset_object_fts (rowid, text) VALUES (1, 'bir'), (2, 'iki');
+      CREATE TABLE other_search_row (rowid INTEGER PRIMARY KEY)`);
+    put("party_contact", { id: "c2", name: "1" }, false);
+    expect(
+      audit(`${ALL.replace(/; DELETE FROM party_contact$/, "")};
+      DELETE FROM asset_search_row WHERE rowid = 1`)
+    ).toEqual([
+      "asset_object_fts keeps the words of a record that went",
+      "asset_object_fts lost the words of a record that stays",
     ]);
   });
 });

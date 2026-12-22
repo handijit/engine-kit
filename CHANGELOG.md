@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.17.2] - 2026-12-22
+
+### Fixed
+
+- A record that stays keeps its documents' stored files: since 2.17.1 the documents stayed and their files
+  went, so `sample.clear` was refused (`sampleUsed`) wherever such a record had one.
+- `sample.clear` takes the sample's words out of the shared packages' full-text indexes too (assets, files,
+  products, documents). They stayed: a later record that took the number was found by them.
+- `auditSampleRemoval` names an index that is not its rows' (`product_search_row` and
+  `product_product_fts`), and no longer reads the number of a search row as the name of a record that
+  is a number ("1").
+
 ## [2.17.1] - 2026-12-22
 
 ### Fixed

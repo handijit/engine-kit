@@ -62,6 +62,18 @@ const shop = (keep?: SampleKeepOptions) => {
     table("shop_item", { name: text }),
     table("reminder_task", { subject_id: id }),
     table("shop_note", { from_id: id }),
+    table("attachment_file", { hash: { type: "hash" } }, "content"),
+    table("attachment_document", { entity_id: id }),
+    table("attachment_version", {
+      document_id: id,
+      file_hash: { type: "hash" },
+    }),
+    table(
+      "attachment_file_search_row",
+      { rowid: { type: "integer" }, hash: { type: "hash" } },
+      "auxiliary",
+      ["rowid"]
+    ),
     table("treasury_movement", { group_id: text }),
     table("reminder_followup", {
       subject_id: id,
@@ -129,6 +141,24 @@ describe("keepUsedSamples (2.17)", () => {
       { table: "shop_balance", id: "a1" },
       // Its line in the search, which is worked out from it.
       { table: "shop_find", id: "f1" },
+    ]);
+  });
+
+  test("should keep the stored file of a kept record's document, and its search row", () => {
+    const { put, settle } = shop();
+    const hash = "a".repeat(64);
+    put("attachment_file", { hash });
+    put("attachment_file", { hash: "b".repeat(64) });
+    put("attachment_file_search_row", { rowid: "1", hash });
+    put("attachment_document", { id: "d1", entity_id: "c2" });
+    put("attachment_version", { id: "v1", document_id: "d1", file_hash: hash });
+    put("shop_job", { id: "mine", contact_id: "c2" }, false);
+    expect(settle()).toEqual([
+      { table: "party_contact", id: "c2" },
+      { table: "attachment_document", id: "d1" },
+      { table: "attachment_version", id: "v1" },
+      { table: "attachment_file", id: hash },
+      { table: "attachment_file_search_row", id: "1" },
     ]);
   });
 

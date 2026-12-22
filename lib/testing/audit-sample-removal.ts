@@ -103,7 +103,7 @@ const TOTALS: readonly {
 ];
 
 const NAMES_A_ROW = /_(?:id|ref)$/u;
-const TEXTS: ReadonlySet<string> = new Set(["id", "json", "text"]);
+const TEXTS: ReadonlySet<string> = new Set(["hash", "id", "json", "text"]);
 
 type Row = Readonly<Record<string, unknown>>;
 type Kept = { readonly table: string; readonly row: Row };
@@ -122,9 +122,9 @@ const textsOf = (value: unknown, isJson: boolean): string[] => {
 
 /**
  * Clears the sample and finds what that broke, a sentence each; empty when nothing did (2.17.1).
- * Three things go wrong without a word when an engine leaves a table out of `keep.parts`: a row that
+ * Four things go wrong without a word when an engine leaves a table out of `keep.parts`: a row that
  * stays names one that went; a record that stays lost amounts written for it (a sale its payment);
- * a balance is not its movements' any more. Call it on a file where the business has used the sample.
+ * a balance is not its movements' any more; a full-text index keeps the words of what went. Call it on a file where the business has used the sample.
  */
 const auditSampleRemoval = ({
   data: { db },
@@ -146,6 +146,10 @@ const auditSampleRemoval = ({
   const isApart = new Set(apart);
   const holds = new Set([...HOLDERS, ...holders]);
   const keyOf = ({ key }: TableDefinition): string => key[0] as string;
+  // A number ("1") would be found in every name that is one: a search row's key names nothing.
+  const isRecord = (table: TableDefinition): boolean =>
+    table.class !== "derived" &&
+    table.columns[keyOf(table)]?.type !== "integer";
   const linksOf = (
     { columns, key, name }: TableDefinition,
     isNaming: boolean
@@ -172,7 +176,7 @@ const auditSampleRemoval = ({
   const before = new Map<string, Kept>();
   for (const table of tables) {
     const ids = marked.get(table.name);
-    if (ids === undefined || table.class === "derived") continue;
+    if (ids === undefined || !isRecord(table)) continue;
     for (const row of rowsOf(table.name)) {
       const id = String(row[keyOf(table)]);
       if (ids.has(id)) before.set(id, { table: table.name, row });
@@ -185,7 +189,7 @@ const auditSampleRemoval = ({
   const stays = new Set<string>();
   for (const table of tables)
     for (const row of now.get(table.name) as Row[])
-      if (table.class !== "derived") stays.add(String(row[keyOf(table)]));
+      if (isRecord(table)) stays.add(String(row[keyOf(table)]));
   const counts = new Map<string, number>();
   const find = (sentence: string): void => {
     counts.set(sentence, (counts.get(sentence) ?? 0) + 1);
@@ -226,6 +230,26 @@ const auditSampleRemoval = ({
     if (present.has(table) && present.has(from))
       for (const { id } of db.prepare(sql).all() as { id: string }[])
         find(`${table} is not the sum of ${from} for ${id}`);
+  // `product_search_row` numbers the rows of `product_product_fts`: one index a prefix.
+  for (const rows of present) {
+    if (!rows.endsWith("_search_row")) continue;
+    const prefix = rows.slice(0, rows.indexOf("_") + 1);
+    const [index, another] = [...present].filter(
+      (name) => name.startsWith(prefix) && name.endsWith("_fts")
+    );
+    if (index === undefined || another !== undefined) continue;
+    for (const { side } of db
+      .prepare(
+        `SELECT 'words' AS side FROM ${index} WHERE rowid NOT IN (SELECT rowid FROM ${rows})
+         UNION ALL SELECT 'row' FROM ${rows} WHERE rowid NOT IN (SELECT rowid FROM ${index})`
+      )
+      .all() as { side: string }[])
+      find(
+        side === "words"
+          ? `${index} keeps the words of a record that went`
+          : `${index} lost the words of a record that stays`
+      );
+  }
   return [...counts].map(([sentence, count]) =>
     count === 1 ? sentence : `${sentence} (${String(count)} times)`
   );

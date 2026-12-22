@@ -1,3 +1,4 @@
+import { deleteFromSearchIndex } from "@handijitcom/data";
 import type { TableDefinition, TableRegistry } from "@handijitcom/data";
 import {
   countSamples,
@@ -18,6 +19,7 @@ import { noInput, sentencesOf } from "./operation-inputs";
 import { operation, operationTable } from "./operation-table";
 import { keepUsedSamples } from "./sample-kept";
 import type { SampleKeepOptions } from "./sample-kept";
+import { SEARCH_TABLES } from "./search-tables";
 import type { OperationTable, OperationWorld } from "./operation-table";
 
 /**
@@ -250,6 +252,15 @@ const sampleOps = <Extra extends object = object>(
           .prepare("SELECT table_name, row_id FROM data_sample")
           .all() as { table_name: string; row_id: string }[];
         removeSampleData(data, registry);
+        // The words of what went: a later record that takes the number would be found by them.
+        for (const { rows, index } of SEARCH_TABLES)
+          for (const mark of marked)
+            if (mark.table_name === rows)
+              deleteFromSearchIndex(
+                (sql, ...params) => data.db.prepare(sql).all(...params),
+                `DELETE FROM ${index} WHERE rowid = ?`,
+                Number(mark.row_id)
+              );
         afterClear?.({
           rowIds: (table) =>
             marked

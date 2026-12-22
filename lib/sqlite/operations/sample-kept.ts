@@ -151,6 +151,8 @@ const LOOSE: readonly string[] = [
 ];
 
 /** The classes whose rows are worked out from others: they hold on to nothing. */
+/** The column types a row is named by; a stored file by the hash of its content. */
+const LINKS: ReadonlySet<string> = new Set(["hash", "id", "json", "text"]);
 const WORKED_OUT: ReadonlySet<string> = new Set(["auxiliary", "derived"]);
 /** The number series: one of the sample's goes on when a record it numbered stays. */
 const SERIES = "data_sequence";
@@ -225,7 +227,7 @@ const keepUsedSamples = (
           ([column, { type }]) =>
             column !== key &&
             !isLoose.has(`${name}.${column}`) &&
-            (type === "id" || type === "json" || type === "text")
+            LINKS.has(type)
         )
         .map(([column, { references, type }]) => ({
           column,
@@ -233,6 +235,7 @@ const keepUsedSamples = (
           isPlain: !(
             type === "id" ||
             type === "json" ||
+            type === "hash" ||
             references !== undefined ||
             enforced.has(column) ||
             NAMES_A_ROW.test(column)

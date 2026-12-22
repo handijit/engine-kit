@@ -1,3 +1,4 @@
+import { createTableRegistry, defineTable, newId } from "@handijitcom/data";
 import { markSample } from "@handijitcom/data/sqlite";
 import { describe, expect, test } from "vitest";
 
@@ -150,6 +151,43 @@ describe("sampleOps", () => {
     // Anything else is a fault, and is not said to be a record's.
     db.exec("DROP TABLE data_sample");
     expect(() => sample["sample.clear"]?.()).toThrow(/data_sample/);
+  });
+
+  test("should take the words of what goes out of the full-text index", () => {
+    const rows = defineTable({
+      name: "product_search_row",
+      prefix: "product_",
+      class: "auxiliary",
+      columns: { rowid: { type: "integer" }, product_id: { type: "id" } },
+      key: ["rowid"],
+      description: "Numbers the index.",
+    });
+    const file = open((call) => call("index", "örnek"), {
+      registry: createTableRegistry(rows),
+    });
+    file.db
+      .exec(`CREATE TABLE product_search_row (rowid INTEGER PRIMARY KEY, product_id TEXT);
+      CREATE VIRTUAL TABLE product_product_fts USING fts5 (text, content = '', contentless_delete = 1)`);
+    file.ops["index"] = (word) => {
+      const { lastInsertRowid } = file.db
+        .prepare("INSERT INTO product_search_row (product_id) VALUES (?)")
+        .run(newId());
+      file.db
+        .prepare("INSERT INTO product_product_fts (rowid, text) VALUES (?, ?)")
+        .run(lastInsertRowid, word as string);
+      return null;
+    };
+    file.ops["index"]("benim");
+    const found = (word: string) =>
+      file.db
+        .prepare(
+          "SELECT rowid FROM product_product_fts WHERE product_product_fts MATCH ?"
+        )
+        .all(word).length;
+    valueOf(file.sample["sample.load"]?.());
+    expect([found("örnek"), found("benim")]).toEqual([1, 1]);
+    valueOf(file.sample["sample.clear"]?.());
+    expect([found("örnek"), found("benim")]).toEqual([0, 1]);
   });
 
   test("should leave nothing behind when an operation refuses", () => {
