@@ -62,6 +62,25 @@ type TableRecordSpec = TableViewSpec & {
 
 type TableView = Required<Pick<RecordService, "find" | "get" | "list">>;
 
+/**
+ * An order with the direction asked for on its first term, a comma inside brackets not taken for
+ * its end. A term that says its own direction (the newest first) keeps it.
+ */
+const directed = (order: string, direction: "ASC" | "DESC"): string => {
+  let depth = 0;
+  let end = 0;
+  for (; end < order.length; end += 1) {
+    const letter = order[end];
+    if (letter === "(") depth += 1;
+    else if (letter === ")") depth -= 1;
+    else if (letter === "," && depth === 0) break;
+  }
+  const first = order.slice(0, end).trimEnd();
+  return /\s(?:asc|desc)(?:\s+nulls\s+(?:first|last))?$/i.test(first)
+    ? order
+    : `${first} ${direction}${order.slice(end)}`;
+};
+
 /** A record's list, card and import search over one table, for a record written elsewhere. */
 const tableView = (
   { db }: Pick<DataContext, "db">,
@@ -112,7 +131,7 @@ const tableView = (
         ]),
         orderBy:
           sorted === undefined
-            ? `${name.replace(/^([^,]+)/, `$1 ${direction}`)}, t.id`
+            ? `${directed(name, direction)}, t.id`
             : `${sorted} ${direction}, ${name}, t.id`,
         offset,
         limit,

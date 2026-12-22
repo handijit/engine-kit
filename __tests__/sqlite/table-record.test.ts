@@ -131,6 +131,30 @@ describe("tableRecord", () => {
     });
   });
 
+  test("should order by a first term with a direction or a comma of its own", () => {
+    const names = (name: string, direction: "asc" | "desc"): unknown[] => {
+      const owner = service({ name });
+      return owner
+        .list({ ...QUERY, sort: { field: "code", direction } })
+        .rows.map((row) => row.name);
+    };
+    const owner = service();
+    add(owner, "Çınar", 5);
+    add(owner, "Ada", 5);
+    add(owner, "Deniz", 9);
+    const newest = "t.visits DESC, t.name_sort";
+    expect(names(newest, "asc")).toEqual(["Deniz", "Ada", "Çınar"]);
+    expect(names(newest, "desc")).toEqual(["Deniz", "Ada", "Çınar"]);
+    expect(names("t.visits asc, t.name_sort", "desc")).toEqual([
+      "Ada",
+      "Çınar",
+      "Deniz",
+    ]);
+    const either = "coalesce(t.visits, 0), t.name_sort";
+    expect(names(either, "desc")).toEqual(["Deniz", "Ada", "Çınar"]);
+    expect(names(either, "asc")).toEqual(["Ada", "Çınar", "Deniz"]);
+  });
+
   test("should save, find by an indexed key, remove and bring back", () => {
     const saved = vi.fn();
     const removed = vi.fn();

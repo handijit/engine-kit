@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.2] - 2026-12-22
+
+### Fixed
+
+- `tableView` and `tableRecord` asked in the order of a field without a `sorts` entry wrote a second
+  direction on a `name` that has its own ("t.date DESC"), and SQLite refused the read (`near "ASC"`);
+  an import looks its key and duplicate hint up this way. The term keeps its own direction, and a
+  comma inside a function no longer ends it.
+
 ## [2.15.1] - 2026-12-22
 
 ### Fixed
