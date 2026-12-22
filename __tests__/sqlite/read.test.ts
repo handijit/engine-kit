@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+
 import { describe, expect, test } from "vitest";
 
 import {
@@ -52,6 +54,91 @@ describe("read helpers", () => {
         limit: 5,
       }).rows
     ).toEqual([{ code: "K004" }]);
+  });
+});
+
+describe("readPage's count", () => {
+  const open = (rows: number) => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE sale (id INTEGER PRIMARY KEY, customer INTEGER, amount INTEGER);
+      CREATE TABLE customer (id INTEGER PRIMARY KEY, city INTEGER, name TEXT);
+      CREATE TABLE city (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE line (id INTEGER PRIMARY KEY, sale INTEGER);
+      CREATE INDEX line_sale ON line (sale);`);
+    for (let id = 1; id <= rows; id += 1) {
+      // The last customers are of no city, the last sales of no customer.
+      db.prepare("INSERT INTO customer VALUES (?, ?, ?)").run(
+        id,
+        id % 4,
+        `Müşteri ${String(id)}`
+      );
+      db.prepare("INSERT INTO sale VALUES (?, ?, ?)").run(id, id + 3, id * 10);
+      // Two lines to an even sale, none to an odd one.
+      if (id % 2 === 0)
+        db.prepare("INSERT INTO line (sale) VALUES (?), (?)").run(id, id);
+    }
+    db.exec("INSERT INTO city VALUES (1, 'Ankara'), (2, 'İzmir')");
+    const asked: string[] = [];
+    const watched = {
+      prepare: (sql: string) => {
+        asked.push(sql);
+        return db.prepare(sql);
+      },
+    } as unknown as Parameters<typeof readPage>[0];
+    const count = (from: string, sql = "", params: number[] = []): number =>
+      readPage(watched, {
+        select: "s.id AS id",
+        from,
+        where: { sql, params },
+        orderBy: "s.id",
+        offset: 0,
+        limit: 1,
+      }).total;
+    const plain = (from: string, sql = "1 = 1", params: number[] = []) =>
+      db
+        .prepare(`SELECT COUNT(*) AS count FROM ${from} WHERE ${sql}`)
+        .get(...params)?.["count"];
+    /** The tables the last count read. */
+    const plan = (...params: number[]): string =>
+      db
+        .prepare(`EXPLAIN QUERY PLAN ${asked.at(-2) as string}`)
+        .all(...params)
+        .map((row) => row["detail"])
+        .join("\n");
+    return { count, plain, plan };
+  };
+  const JOINED = `sale s LEFT JOIN customer c ON c.id = s.customer
+    LEFT JOIN city y ON y.id = c.city`;
+  const LINES = "sale s LEFT JOIN line l ON l.sale = s.id";
+
+  test.each([0, 20])("should be the plain count's, of %i rows", (rows) => {
+    const { count, plain } = open(rows);
+    for (const from of [
+      "sale s",
+      JOINED,
+      LINES,
+      "sale s JOIN line l ON l.sale = s.id",
+    ]) {
+      expect(count(from)).toBe(plain(from));
+      expect(count(from, "s.amount > ?", [70])).toBe(
+        plain(from, "s.amount > ?", [70])
+      );
+    }
+    expect(count(JOINED, "y.name IS NULL")).toBe(
+      plain(JOINED, "y.name IS NULL")
+    );
+    // A join that multiplies the rows is counted with them.
+    expect(count(LINES)).toBe(rows * 1.5);
+  });
+
+  test("should read no LEFT JOIN the clause does not use", () => {
+    const { count, plan } = open(20);
+    count(JOINED);
+    expect(plan()).toMatch(/SCAN s\b/u);
+    expect(plan()).not.toMatch(/\b[cy]\b/u);
+    count(JOINED, "c.city = ?", [1]);
+    expect(plan(1)).toMatch(/SEARCH c\b/u);
+    expect(plan(1)).not.toMatch(/\by\b/u);
   });
 });
 

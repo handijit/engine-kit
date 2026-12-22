@@ -87,9 +87,13 @@ const readPage = <R>(
   }
 ): { rows: R[]; total: number } => {
   const source = where.sql === "" ? from : `${from} WHERE ${where.sql}`;
+  // SQLite leaves an unused LEFT JOIN out of a plain query but never out of a COUNT, and LIMIT -1
+  // (every row) keeps it from folding the two back into one: without it the count reads each table.
   const total = (
     db
-      .prepare(`SELECT COUNT(*) AS count FROM ${source}`)
+      .prepare(
+        `SELECT COUNT(*) AS count FROM (SELECT 1 FROM ${source} LIMIT -1)`
+      )
       .get(...where.params) as { count: number }
   ).count;
   const rows = db

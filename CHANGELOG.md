@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.11.1] - 2026-12-22
+
+### Fixed
+
+- `readPage`, and with it every `tableRecord` and `tableView` list, counts without the LEFT JOINs that the WHERE
+  clause does not use; SQLite read each of them for every row of the count. The count is the same.
+
 ## [2.11.0] - 2026-12-22
 
 ### Added
