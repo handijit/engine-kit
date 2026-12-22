@@ -492,8 +492,8 @@ type RecordImportRequest = {
   /** The sheet's row number of the first data row, for the report. Default 2. */
   readonly firstRow?: number;
   /**
-   * What to do with a row the duplicate hint found candidates for, by the sheet's row number
-   * (only for a definition that declares `import.duplicates`); a row without a choice is added.
+   * What to do with a row by the sheet's row number: one that is like a live record or an earlier
+   * row, or (2.15) `skip` for one that would update a record. A row without a choice is written.
    */
   readonly choices?: readonly RecordImportChoice[];
 };
@@ -507,9 +507,17 @@ type RecordImportChoice =
   | { readonly row: number; readonly action: "update"; readonly id: string }
   | { readonly row: number; readonly action: "skip" };
 
-/** A live record a row may be a duplicate of, and the hint fields it matched by. */
+/** A live record a row may be a duplicate of, and the fields it matched by. */
 type RecordImportCandidate = {
   readonly id: string;
+  readonly fields: readonly string[];
+  /** 2.15: the record's title, when it is a text a person reads. */
+  readonly title?: string;
+};
+
+/** 2.15: the earlier row of the same file a row repeats, and the fields that are the same. */
+type RecordImportRepeat = {
+  readonly row: number;
   readonly fields: readonly string[];
 };
 
@@ -517,7 +525,7 @@ type RecordImportCandidate = {
 type RecordImportRow = {
   /** The sheet's row number. */
   readonly row: number;
-  /** `skip`: left out by its choice (only with a duplicate hint). */
+  /** `skip`: left out by its choice. */
   readonly action: "create" | "update" | "skip" | "error";
   /** The record it updates, or the record a commit added. */
   readonly id: string | null;
@@ -526,10 +534,16 @@ type RecordImportRow = {
   /** What was changed on the way in (a number rounded to its scale). */
   readonly warnings: readonly FieldIssue[];
   /**
-   * With a duplicate hint: the live records a row that adds one matches, in the hint's order
-   * (empty for any other row).
+   * The live records a row that adds one is like: by the duplicate hint, in its order, then by the
+   * title or by every value the row gives. Given with a duplicate hint, or when there is one.
    */
   readonly candidates?: readonly RecordImportCandidate[];
+  /** 2.15: the earlier row of the file this one repeats. */
+  readonly repeats?: RecordImportRepeat;
+  /** 2.15: it says what a live record or an earlier row says: the wizard's default is to skip it. */
+  readonly isLikelySame?: true;
+  /** 2.15: an update that changes nothing: the record already says what the file does. */
+  readonly isUnchanged?: true;
 };
 
 /** A dry run's or a commit's report: the counts and every row. */
@@ -538,7 +552,7 @@ type RecordImportReport = {
   readonly updateCount: number;
   readonly errorCount: number;
   readonly warningCount: number;
-  /** With a duplicate hint: the rows left out by their choice. */
+  /** The rows left out by their choice (given with a duplicate hint, or when there are any). */
   readonly skipCount?: number;
   readonly rows: readonly RecordImportRow[];
 };
@@ -647,6 +661,7 @@ export type {
   RecordDefinition,
   RecordExportTable,
   RecordImportCandidate,
+  RecordImportRepeat,
   RecordImportChoice,
   RecordImportCommit,
   RecordImportReport,

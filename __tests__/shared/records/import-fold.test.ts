@@ -107,12 +107,12 @@ describe("an import that compares a field in the engine's own form", () => {
       ["update", id],
       ["error", null],
     ]);
-    expect(report.rows[0]?.candidates).toEqual([
+    expect(report.rows[0]?.candidates).toMatchObject([
       { id, fields: ["chassis"] },
       { id: twin, fields: ["chassis"] },
     ]);
-    // Two pages for each field, once, not a search for every row.
-    expect(list).toHaveBeenCalledTimes(4);
+    // Two pages for each field and for the titles, once, not a search for every row.
+    expect(list).toHaveBeenCalledTimes(6);
     // The next run reads the records again.
     const late = add({ plate: "34 GEC 1" });
     expect(actions(preview(file(["34GEC1", null])))).toEqual([
@@ -134,7 +134,9 @@ describe("an import that compares a field in the engine's own form", () => {
       ["create", null],
       ["update", id],
     ]);
-    expect(report.rows[0]?.candidates).toEqual([{ id, fields: ["chassis"] }]);
+    expect(report.rows[0]?.candidates).toMatchObject([
+      { id, fields: ["chassis"] },
+    ]);
   });
 
   test("should fold only what an import compares", () => {

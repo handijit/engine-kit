@@ -697,6 +697,14 @@ const createRecordRepository = <
     show,
     ...(batches === undefined ? {} : { batches }),
     get: (id) => get(id) as RowOf,
+    all: () =>
+      (
+        context.db
+          .prepare(
+            `SELECT * FROM ${identifier(tableName, "table name")} WHERE deleted_at IS NULL ORDER BY id`
+          )
+          .all() as Record<string, unknown>[]
+      ).map((raw) => toRow(raw) as RowOf),
     insert: (values) => {
       const row = insert(values);
       emit("saved", row);

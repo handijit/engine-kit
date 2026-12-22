@@ -6,6 +6,25 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-22
+
+### Added
+
+- An import says what each row is like, for every kind of record: a file imported twice no longer
+  doubles silently where the definition has no key. A row that would add a record names the live
+  records it matches (`candidates`, now with their `title`) by a duplicate hint, by the same title
+  when no hint field says otherwise, or, without a hint, by every value the row gives; `repeats`
+  names the earlier row of the file it repeats. `isLikelySame` marks the rows a wizard leaves out by
+  default; the engine itself still leaves out nothing without a choice.
+- `isUnchanged`: an update that changes nothing.
+- `choices` are taken by every import, and `skip` also for a row whose key finds a record.
+- `recordImportCore`'s `duplicates` takes `known` and `all` (optional).
+
+### Changed
+
+- A candidate has a `title`, and a title match adds the title's field to `fields`: a test that
+  compares `candidates` whole needs both.
+
 ## [2.14.0] - 2026-12-22
 
 ### Added

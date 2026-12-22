@@ -97,8 +97,8 @@ describe("serviceRecordOps: import duplicate hint", () => {
 
     const report = call("import-preview", sheet()) as RecordImportReport;
     expect(report.rows.map((row) => row.candidates)).toEqual([
-      [{ id: ali, fields: ["phone"] }],
-      [{ id: firm, fields: ["vkn"] }],
+      [{ id: ali, fields: ["phone"], title: "Ali" }],
+      [{ id: firm, fields: ["vkn"], title: "Firma AŞ" }],
       [],
     ]);
 

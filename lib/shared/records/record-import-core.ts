@@ -13,7 +13,6 @@ import type {
   FieldDef,
   RecordDefinition,
   RecordExportTable,
-  RecordImportCandidate,
   RecordImportCommit,
   RecordImportReport,
   RecordImportRequest,
@@ -24,6 +23,8 @@ import type {
 import { exportKind, plainText, readCell, writeCell } from "./record-cells";
 import type { RefFieldDef } from "./record-cells";
 import { importFold } from "./import-fold";
+import { createImportLikeness } from "./import-likeness";
+import type { ComparedRecord, RowLikeness } from "./import-likeness";
 import { recordSchemas } from "./record-schemas";
 import { checkRecordInput } from "./record-values";
 import type { StoredValue } from "./record-values";
@@ -70,6 +71,19 @@ type RecordImportCoreOptions<Step extends { readonly id: number }> = {
   duplicates?: {
     readonly find: (field: string, value: StoredValue) => readonly string[];
     readonly get: (id: string) => ImportedRow | null;
+    /**
+     * 2.15: the live records a field's value finds by an index of the owner's, undefined for a
+     * field without one: a title is then looked for among all of them.
+     */
+    readonly known?: (
+      field: string,
+      value: string
+    ) => readonly string[] | undefined;
+    /**
+     * 2.15: every live record, read at most once for a run: finds the records a row is like by
+     * its title or its values (`createImportLikeness`). Without it only the hint fields are asked.
+     */
+    readonly all?: () => Iterable<ComparedRecord>;
   };
 };
 
@@ -96,9 +110,10 @@ type PipelineRequest = RecordImportRequest & {
  * included). A row that names one further down the file (a parent, a formula's part) is tried
  * again once the others are written, so the file's order does not matter. A commit writes the file whole or not at all and keeps how to take it back.
  *
- * With a duplicate hint (`import.duplicates`) a row that would add a record names the live
- * records it matches by a hint field (`candidates`, through `duplicates.find`); its choice in
- * the request adds it anyway (the default), updates one of those candidates or skips it.
+ * A row that would add a record names the live records it is like (`candidates`: by a hint field
+ * of `import.duplicates`, by its title, or by every value it gives) and the earlier row of the file
+ * it repeats (`repeats`); its choice in the request adds it anyway (the default), updates one of
+ * those candidates or skips it. `isLikelySame` marks the rows the wizard leaves out by default.
  */
 const recordImportCore = <Step extends { readonly id: number }>({
   record,
@@ -128,29 +143,9 @@ const recordImportCore = <Step extends { readonly id: number }>({
     throw new TypeError(
       `${owner}: "${record.id}" declares a duplicate hint; it needs \`duplicates\``
     );
-  const lookup = duplicates as NonNullable<typeof duplicates>;
 
-  /**
-   * The live records a row's values match by the hint, each with the fields it matched by; a
-   * record an earlier row of this run added is none (a dry run takes it back).
-   */
-  const candidatesOf = (
-    values: Readonly<Record<string, StoredValue>>,
-    added: ReadonlySet<string>
-  ): RecordImportCandidate[] => {
-    const found = new Map<string, string[]>();
-    for (const name of new Set(hints)) {
-      const value = values[name] ?? null;
-      if (value === null) continue;
-      for (const id of lookup.find(name, value)) {
-        if (added.has(id)) continue;
-        const matched = found.get(id);
-        if (matched === undefined) found.set(id, [name]);
-        else matched.push(name);
-      }
-    }
-    return [...found].map(([id, matched]) => ({ id, fields: matched }));
-  };
+  const likeness =
+    duplicates === undefined ? null : createImportLikeness(record, duplicates);
 
   /** The import request checked by the record's schema, or the refusal of what is wrong. */
   const checked = (request: unknown): PipelineRequest => {
@@ -175,6 +170,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
     apply: boolean
   ): { report: RecordImportReport; undo: Step[] } => {
     onRun?.();
+    likeness?.reset();
     let finders = new Map<string, (text: string) => string | null>();
     const foundRefs = new Map<string, string>();
     /** One finder per record and display field, a `rows` column's shared with a field's. */
@@ -262,7 +258,8 @@ const recordImportCore = <Step extends { readonly id: number }>({
           ? existing(keyField as string, keyValue)
           : null;
       let id: string | null = previous?.id ?? null;
-      let candidates: RecordImportCandidate[] = [];
+      let like: RowLikeness | null = null;
+      let isUnchanged = false;
       if (issues.length === 0) {
         const input =
           previous === null
@@ -270,16 +267,21 @@ const recordImportCore = <Step extends { readonly id: number }>({
             : { ...values, id: previous.id, version: previous.version };
         let check = checkRecordInput(record, input, { texts: sentences });
         if (
-          hints !== undefined &&
+          likeness !== null &&
           previous === null &&
           check.issues.length === 0
         ) {
-          candidates = candidatesOf(check.values, added);
+          like = likeness.of(
+            rowNumber,
+            check.values,
+            Object.keys(values),
+            added
+          );
           if (choice?.action === "update") {
-            const chosen = candidates.some(
+            const chosen = like.candidates.some(
               (candidate) => candidate.id === choice.id
             )
-              ? lookup.get(choice.id)
+              ? (duplicates as NonNullable<typeof duplicates>).get(choice.id)
               : null;
             if (chosen === null)
               issues.push({ field: "", message: sentences.importNotCandidate });
@@ -302,6 +304,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
             id = written.id;
             if (previous === null) added.add(id);
             if (written.step !== null) steps.push(written.step);
+            else isUnchanged = true;
           } catch (error) {
             if (!isServiceError(error)) throw error;
             issues.push(
@@ -321,7 +324,14 @@ const recordImportCore = <Step extends { readonly id: number }>({
         id: action === "create" && !apply ? null : id,
         issues,
         warnings,
-        ...(hints === undefined ? {} : { candidates }),
+        ...(hints === undefined && (like?.candidates ?? []).length === 0
+          ? {}
+          : { candidates: like?.candidates ?? [] }),
+        ...(like === null || like.repeats === null
+          ? {}
+          : { repeats: like.repeats }),
+        ...(like?.isLikelySame === true ? { isLikelySame: true } : {}),
+        ...(isUnchanged ? { isUnchanged: true } : {}),
       };
     };
     const countOf = (action: RecordImportRow["action"]): number =>
@@ -341,7 +351,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
       updateCount: countOf("update"),
       errorCount: countOf("error"),
       warningCount: report.reduce((sum, row) => sum + row.warnings.length, 0),
-      ...(hints === undefined ? {} : { skipCount }),
+      ...(hints === undefined && skipCount === 0 ? {} : { skipCount }),
       rows: report,
     };
     return { report: result, undo: steps };

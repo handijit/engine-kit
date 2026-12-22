@@ -116,12 +116,12 @@ describe("record import: duplicate hint", () => {
     });
     expect(report.rows.map((row) => row.candidates)).toEqual([
       [
-        { id: byPhone.id, fields: ["phone"] },
-        { id: byBoth.id, fields: ["phone"] },
+        { id: byPhone.id, fields: ["phone"], title: "Ali" },
+        { id: byBoth.id, fields: ["phone"], title: "Ayşe" },
       ],
       [
-        { id: byBoth.id, fields: ["vkn"] },
-        { id: coded.id, fields: ["vkn"] },
+        { id: byBoth.id, fields: ["vkn"], title: "Ayşe" },
+        { id: coded.id, fields: ["vkn"], title: "Kodlu" },
       ],
       [],
       [],
@@ -133,9 +133,9 @@ describe("record import: duplicate hint", () => {
       sheet([[null, "İkisi", "05321112233", VKN]])
     );
     expect(both.rows[0]?.candidates).toEqual([
-      { id: byPhone.id, fields: ["phone"] },
-      { id: byBoth.id, fields: ["phone", "vkn"] },
-      { id: coded.id, fields: ["vkn"] },
+      { id: byPhone.id, fields: ["phone"], title: "Ali" },
+      { id: byBoth.id, fields: ["phone", "vkn"], title: "Ayşe" },
+      { id: coded.id, fields: ["vkn"], title: "Kodlu" },
     ]);
   });
 
@@ -148,8 +148,8 @@ describe("record import: duplicate hint", () => {
       ])
     );
     const expected = [
-      { id: byPhone.id, fields: ["phone"] },
-      { id: byBoth.id, fields: ["phone"] },
+      { id: byPhone.id, fields: ["phone"], title: "Ali" },
+      { id: byBoth.id, fields: ["phone"], title: "Ayşe" },
     ];
     expect(report.rows.map((row) => row.candidates)).toEqual([
       expected,
@@ -231,7 +231,7 @@ describe("record import: duplicate hint", () => {
     ]);
   });
 
-  test("should check the choices and take them only with a hint", () => {
+  test("should check the choices", () => {
     const { accounts, byPhone } = openAccounts();
     const rows = [[null, "Ali", null, null]];
     for (const choices of [
@@ -251,17 +251,7 @@ describe("record import: duplicate hint", () => {
       expect(
         refusal(() => accounts.importPreview(sheet(rows, { choices })))
       ).toBe("choices");
-    const products = openRecordWorld().products;
-    expect(
-      refusal(() =>
-        products.importPreview({
-          fileName: "urunler.csv",
-          mapping: { name: 0 },
-          rows: [["Su"]],
-          choices: [],
-        })
-      )
-    ).toBe("choices");
+    const { products } = openRecordWorld();
     const plain = products.importPreview({
       fileName: "urunler.csv",
       mapping: { code: 0, name: 1 },

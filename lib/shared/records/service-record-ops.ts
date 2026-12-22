@@ -369,8 +369,8 @@ const serviceRecordOps = <F extends FieldMap>(
       .map((row) => row.id);
   };
 
-  /** Every live record by a field compared in the definition's own form. */
-  const folded = createFoldIndex(record, function* (field) {
+  /** Every live record, a page at a time. */
+  const everyRow = function* (): Generator<RecordServiceRow> {
     for (let offset = 0; ;) {
       const { rows, total } = service.list({
         search: "",
@@ -379,10 +379,14 @@ const serviceRecordOps = <F extends FieldMap>(
         offset,
         limit: PAGE_SIZE,
       });
-      for (const row of rows) yield { id: row.id, value: row[field] };
+      yield* rows;
       offset += rows.length;
       if (rows.length === 0 || offset >= total) return;
     }
+  };
+  /** Every live record by a field compared in the definition's own form. */
+  const folded = createFoldIndex(record, function* (field) {
+    for (const row of everyRow()) yield { id: row.id, value: row[field] };
   });
   const own = (field: string, value: unknown): readonly string[] =>
     importFold(record, field).isOwn
@@ -437,6 +441,8 @@ const serviceRecordOps = <F extends FieldMap>(
           duplicates: {
             find: own,
             get: (id) => service.get(id),
+            known: (field, value) => service.find?.(field, value),
+            all: everyRow,
           },
           write: (row, previous, values) => {
             // Read whole: a list's row may leave out a field the undo has to put back.

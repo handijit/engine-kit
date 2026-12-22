@@ -553,18 +553,20 @@ its Turkish sort key, a cursor bound to its order and query. The import reads cs
 run row by row (each row through the save's own checks), commits the whole file or nothing and
 takes a batch back unless someone changed its records since.
 
-A duplicate hint (`import: { duplicates: ["phone", "vkn"] }`, the fields a code, a phone, an
-e-mail, an IBAN, a VKN or a TCKN) suggests the live records a new row may be instead of adding
-it blindly: each row that would add a record carries `candidates` (`{ id, fields }`, compared in
-the stored form: a phone in E.164, a code by its folded key) and the report `skipCount`. The
-request's `choices` (`{ row, action: "new" | "skip" }` or `{ row, action: "update", id }`, by
-the sheet's row number) add it anyway (the default), update one of its candidates or leave it
-out; an id that is not a candidate is the row's issue. Both the repository and
-`serviceRecordOps` serve it; a definition without a hint answers as before.
+A row that would add a record names the live records it is like (`candidates`: `{ id, fields,
+title }`), so a file imported twice shows it instead of doubling. They are found by a duplicate
+hint (`import: { duplicates: ["phone", "vkn"] }`, the fields a code, a phone, an e-mail, an IBAN, a
+VKN or a TCKN, compared in the stored form), with a hint also by the same title when no hint field
+says otherwise, and without one by every value the row gives. `repeats` names the earlier row of
+the same file a row repeats, `isLikelySame` a row that says nothing new, `isUnchanged` an update
+that changes nothing. The request's `choices` (`{ row, action: "new" | "skip" }` or `{ row, action:
+"update", id }`, by the sheet's row number) add the row anyway (the engine's default; app-kit's
+wizard skips what `isLikelySame` marks), update one of its candidates or leave it out; an id that
+is not a candidate is the row's issue.
 
 ```ts
 const report = accounts.importPreview(request);
-// report.rows[0].candidates: [{ id: "…", fields: ["phone"] }]
+// report.rows[0].candidates: [{ id: "…", fields: ["phone", "name"], title: "Ali" }]
 accounts.importCommit({
   ...request,
   choices: [{ row: 2, action: "update", id: "…" }],

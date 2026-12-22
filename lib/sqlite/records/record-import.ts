@@ -51,6 +51,8 @@ type RecordImportOptions = {
   show: (ref: TextRef) => string;
   batches?: ImportBatchStore<RecordImportStep>;
   get: (id: string) => RowOf;
+  /** Every live record. */
+  all: () => Iterable<RowOf>;
   insert: (values: Readonly<Record<string, StoredValue>>) => RowOf;
   update: (
     previous: RowOf,
@@ -76,6 +78,7 @@ const createRecordImport = ({
   show,
   batches,
   get,
+  all,
   insert,
   update,
 }: RecordImportOptions): RecordImportCore => {
@@ -159,6 +162,7 @@ const createRecordImport = ({
     duplicates: {
       find: (field, value) => matching(field, value, MAX_CANDIDATES),
       get,
+      all,
     },
     write: (rowNumber, previous, values) => {
       const before =

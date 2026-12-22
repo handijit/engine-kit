@@ -240,11 +240,11 @@ const isCell = (cell: unknown): boolean =>
   (typeof cell === "number" && Number.isFinite(cell));
 
 /**
- * An import's choices: only with a duplicate hint, each for one sheet row (`new`, `skip`, or
+ * An import's choices, each for one sheet row (`new`, `skip`, or
  * `update` with a record's id).
  */
-const areChoices = (value: unknown, hinted: boolean): boolean => {
-  if (!hinted || !Array.isArray(value)) return false;
+const areChoices = (value: unknown): boolean => {
+  if (!Array.isArray(value)) return false;
   const rows = new Set<unknown>();
   return value.every((choice: unknown) => {
     if (!isObject(choice) || !isWhole(choice.row, 1) || rows.has(choice.row))
@@ -328,10 +328,6 @@ const recordSchemas = <F extends FieldMap>(
       return isIssueList(items) ? { issues: items } : { value: { items } };
     }
   );
-  const hinted =
-    record.import !== undefined &&
-    record.import !== false &&
-    record.import.duplicates !== undefined;
   const importRequest = inputSchema<RecordImportRequest>((value) => {
     if (!isObject(value)) return invalid();
     const { fileName, rows, mapping, firstRow = 2, choices } = value;
@@ -355,7 +351,7 @@ const recordSchemas = <F extends FieldMap>(
         return invalid(`mapping.${key}`);
     }
     if (!isWhole(firstRow, 1)) return invalid("firstRow");
-    if (choices !== undefined && !areChoices(choices, hinted))
+    if (choices !== undefined && !areChoices(choices))
       return invalid("choices");
     return {
       value: {
