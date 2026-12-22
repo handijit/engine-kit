@@ -43,7 +43,7 @@ no member: it is engine-agnostic.
   schemas, its csv and xlsx import (a dry run row by row, whole or nothing, undone by batch) and
   export come from it; `createEngineDataHost` serves every record's channels from the data
   process.
-- ** tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
+- **639 tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
 - **Size** (gzip, unminified ESM): 33.9 kB pure, 25.0 kB `sqlite`, 3.2 kB `testing`.
 
 ## Table of contents
