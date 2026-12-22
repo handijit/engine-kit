@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   allOf,
   fieldOf,
+  flagClause,
   inClause,
   readPage,
   searchClause,
@@ -52,6 +53,16 @@ describe("read helpers", () => {
       }).rows
     ).toEqual([{ code: "K004" }]);
   });
+});
+
+test("flagClause should take a yes or no, or a list of values", () => {
+  expect(flagClause("c.on", true)).toEqual({ sql: "c.on = 1", params: [] });
+  expect(flagClause("c.on", false)).toEqual({ sql: "c.on = 0", params: [] });
+  expect(flagClause("c.kind", ["a", "b"])).toEqual({
+    sql: "c.kind IN (?, ?)",
+    params: ["a", "b"],
+  });
+  expect(flagClause("c.on", undefined).sql).toBe("");
 });
 
 describe("value helpers", () => {

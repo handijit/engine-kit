@@ -273,7 +273,7 @@ const createEngineDataHost = ({
     migrations,
     createEngine: ({ db, actor, writeCopy }) => {
       migrateModules(db.raw, chain, { transaction: db.transaction });
-      const context = createEngineContext(db.raw, {
+      const context = createEngineContext(db.connection, {
         transaction: db.transaction,
         actor: () => {
           const id = actor();

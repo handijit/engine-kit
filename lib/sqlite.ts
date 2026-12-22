@@ -105,8 +105,22 @@ import type {
 } from "./sqlite/operations/transfer-ops";
 import { column, defineSchema } from "./sqlite/schema";
 import type { EngineSchema, SchemaColumn, SchemaTable } from "./sqlite/schema";
-import { allOf, inClause, readPage, searchClause } from "./sqlite/read";
+import {
+  allOf,
+  flagClause,
+  inClause,
+  rangeClause,
+  readPage,
+  searchClause,
+} from "./sqlite/read";
 import type { Clause } from "./sqlite/read";
+import { replaceChildren, tableRecord, tableView } from "./sqlite/table-record";
+import type {
+  TableChange,
+  TableRecordSpec,
+  TableView,
+  TableViewSpec,
+} from "./sqlite/table-record";
 import { fieldOf, textOf } from "./sqlite/values";
 
 export {
@@ -119,15 +133,20 @@ export {
   createSettingStore,
   fieldOf,
   firstRunOps,
+  flagClause,
   inClause,
   operation,
   operationTable,
+  rangeClause,
   readPage,
+  replaceChildren,
   sampleOps,
   searchClause,
   searchOps,
   settingsOps,
   settingTable,
+  tableRecord,
+  tableView,
   textOf,
   transferOps,
   companyLogoUrl,
@@ -149,6 +168,10 @@ export type {
   EngineSchema,
   SchemaColumn,
   SchemaTable,
+  TableChange,
+  TableRecordSpec,
+  TableView,
+  TableViewSpec,
   AnyOperationSpec,
   Clause,
   ClearedSample,

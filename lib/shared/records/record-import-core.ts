@@ -173,12 +173,20 @@ const recordImportCore = <Step extends { readonly id: number }>({
   ): { report: RecordImportReport; undo: Step[] } => {
     onRun?.();
     let finders = new Map<string, (text: string) => string | null>();
+    const foundRefs = new Map<string, string>();
     /** One finder per record and display field, a `rows` column's shared with a field's. */
     const findRef = (value: string, field: RefFieldDef): string | null => {
       const key = refKey(field);
       const find = finders.get(key) ?? refFinder(field);
       finders.set(key, find);
-      return find(value);
+      // The same group or supplier stands on many rows: once found it is not looked for again. Not
+      // among the records being written, where a later row may bring a second of the name.
+      const asked = `${key} ${value}`;
+      const known = foundRefs.get(asked);
+      if (known !== undefined) return known;
+      const id = find(value);
+      if (id !== null && field.record !== record.id) foundRefs.set(asked, id);
+      return id;
     };
     const mapping = Object.entries(request.mapping).filter(
       (entry): entry is [string, number] => entry[1] !== null

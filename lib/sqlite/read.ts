@@ -37,6 +37,30 @@ const inClause = (column: string, values: unknown): Clause => {
     : { sql: `${column} IN (${list.map(() => "?").join(", ")})`, params: list };
 };
 
+/** A yes or no as a filter's clause, a list as one of its values; empty when it is not set. */
+const flagClause = (column: string, value: unknown): Clause =>
+  typeof value === "boolean"
+    ? { sql: `${column} = ${value ? 1 : 0}`, params: [] }
+    : inClause(column, value);
+
+/** A from-to filter's clause, both ends included, either one open. */
+const rangeClause = (column: string, value: unknown): Clause => {
+  const { from, to } = value as {
+    readonly from?: SqlValue;
+    readonly to?: SqlValue;
+  };
+  const ends = [
+    { sign: ">=", end: from },
+    { sign: "<=", end: to },
+  ].flatMap(({ sign, end }) =>
+    end === undefined || end === null ? [] : [{ sign, end }]
+  );
+  return {
+    sql: ends.map(({ sign }) => `${column} ${sign} ?`).join(" AND "),
+    params: ends.map(({ end }) => end),
+  };
+};
+
 /**
  * A page of rows and the count over every page, read with one WHERE clause (an empty one reads
  * every row).
@@ -77,4 +101,4 @@ const readPage = <R>(
 };
 
 export type { Clause };
-export { allOf, inClause, readPage, searchClause };
+export { allOf, flagClause, inClause, rangeClause, readPage, searchClause };

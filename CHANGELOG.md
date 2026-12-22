@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-22
+
+### Added
+
+- `/sqlite`: `tableRecord`, the record service of an engine's own table, its reading half `tableView`, and
+  `replaceChildren` for child rows that keep their ids: five engines had a copy each.
+- `/sqlite`: `flagClause` and `rangeClause`, a filter's yes or no and its from-to.
+
+### Changed
+
+- `createEngineDataHost` runs every query over data 2.13's `connection`: a statement is prepared once and
+  reused, for the engine, its packages and their stores. A bulk change takes a fraction of its time.
+- An import looks for the record a cell names once in a run; a group on every row was looked for on every
+  row. One not found is asked for again, and so is one of the record being imported.
+- Requires `@handijitcom/data` ^2.13.0.
+
 ## [2.9.0] - 2026-12-22
 
 ### Added

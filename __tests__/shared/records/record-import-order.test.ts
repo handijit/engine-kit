@@ -98,3 +98,57 @@ describe("record import: the order of a file", () => {
     expect(report.rows[4]?.issues[0]?.field).toBe("code");
   });
 });
+
+/** A device under a group of another record's list. */
+const DEVICE = defineRecord({
+  id: "device",
+  module: "forms",
+  class: "main",
+  terms: { one: "device", many: "device.plural" },
+  fields: {
+    code: { kind: "code", label: "Kod", required: true, search: true },
+    group: { kind: "ref", label: "Grup", record: "group", display: "name" },
+  },
+  title: "code",
+  list: {
+    columns: [{ field: "code" }],
+    defaultSort: { field: "code", direction: "asc" },
+  },
+  import: { key: "code" },
+});
+
+test("a reference found once in a run is not looked for again; one not found is", () => {
+  const asked: string[] = [];
+  const scales = newId();
+  const core = recordImportCore<{ id: number }>({
+    record: DEVICE,
+    transaction: (work) => work(),
+    owner: "test",
+    refFinder: () => (text) => {
+      asked.push(text);
+      return text === "Terazi" ? scales : null;
+    },
+    existing: () => null,
+    write: (row) => ({ id: newId(), step: { id: row } }),
+    takeBack: () => ({ done: 1, skipped: [] }),
+  });
+  const request = {
+    fileName: "cihaz.csv",
+    mapping: { code: 0, group: 1 },
+    rows: [
+      ["A", "Terazi"],
+      ["B", "Terazi"],
+      ["C", "Yok"],
+      ["D", "Terazi"],
+    ],
+  };
+  expect(core.preview(request)).toMatchObject({
+    createCount: 3,
+    errorCount: 1,
+  });
+  expect(asked.filter((text) => text === "Terazi")).toHaveLength(1);
+  expect(asked.filter((text) => text === "Yok").length).toBeGreaterThan(0);
+  // Each run reads anew.
+  core.preview(request);
+  expect(asked.filter((text) => text === "Terazi")).toHaveLength(2);
+});
