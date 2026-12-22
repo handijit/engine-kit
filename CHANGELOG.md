@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.1] - 2026-12-22
+
+### Fixed
+
+- An import read an empty cell of a yes or no field as "no": a till written with only its name was not
+  in use, and a stored record's "yes" was lost. Such a cell now says nothing: a new record takes the
+  field's default, a stored one keeps what it has.
+
 ## [2.15.0] - 2026-12-22
 
 ### Added

@@ -113,6 +113,55 @@ const movements = (...rows: Cell[][]) => ({
   rows,
 });
 
+/** A till: in use unless the file says otherwise. */
+const TILL = defineRecord({
+  id: "till",
+  module: "party",
+  class: "main",
+  terms: { one: "till", many: "till.plural" },
+  fields: {
+    name: { kind: "text", label: "Ad", required: true },
+    active: { kind: "boolean", label: "Kullanımda", default: true },
+    minus: { kind: "boolean", label: "Eksiye düşer" },
+  },
+  title: "name",
+  list,
+  import: { key: "name" },
+});
+
+describe("record import: an empty yes or no", () => {
+  test("should take the default in a new record and leave a stored one as it is", () => {
+    const tills = open(TILL as never);
+    const file = (rows: (string | null)[][]) => ({
+      fileName: "kasalar.xlsx",
+      mapping: { name: 0, active: 1, minus: 2 },
+      rows,
+    });
+    tills.save({ name: "Eski", active: false, minus: true });
+    const { ok } = tills.importCommit(
+      file([
+        ["Merkez", null, null],
+        ["Şube", "Hayır", "Evet"],
+        ["Eski", null, null],
+      ])
+    );
+    expect(ok).toBe(true);
+    const { rows } = tills.list();
+    expect(
+      Object.fromEntries(
+        (rows as unknown as Record<string, unknown>[]).map((row) => [
+          row.name,
+          [row.active, row.minus],
+        ])
+      )
+    ).toEqual({
+      Merkez: [true, false],
+      Şube: [false, true],
+      Eski: [false, true],
+    });
+  });
+});
+
 describe("record import: what a row is like", () => {
   test("should find every row of a file imported a second time", () => {
     const persons = open(PERSON as never);

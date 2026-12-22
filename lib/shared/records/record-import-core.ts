@@ -229,12 +229,14 @@ const recordImportCore = <Step extends { readonly id: number }>({
           texts: sentences,
         });
         if (!result.ok) issues.push({ field: name, message: result.message });
-        // An empty cell of a field that must have a value says nothing: a new record takes the
-        // field's default, a stored one keeps what it has.
+        // An empty cell of a field that must have a value, or that has no empty (a yes or no),
+        // says nothing: a new record takes the field's default, a stored one keeps what it has.
         else if (
-          result.value !== null ||
-          field.required !== true ||
-          field.default === undefined
+          field.kind === "boolean"
+            ? !isBlank(cells[column])
+            : result.value !== null ||
+              field.required !== true ||
+              field.default === undefined
         ) {
           values[name] = result.value;
           if (result.warning !== null)
@@ -406,6 +408,10 @@ const recordImportCore = <Step extends { readonly id: number }>({
 
   return { preview, commit, undo };
 };
+
+/** A cell the file says nothing in. */
+const isBlank = (cell: WireCell | undefined): boolean =>
+  cell === null || cell === undefined || String(cell).trim() === "";
 
 /** What tells one reference's records from another's: their table and the text shown. */
 const refKey = (field: RefFieldDef): string =>
