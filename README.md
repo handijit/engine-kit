@@ -44,7 +44,7 @@ no member: it is engine-agnostic.
   export come from it; `createEngineDataHost` serves every record's channels from the data
   process.
 - **521 tests, 100 % coverage** of statements, branches, functions and lines; unit tests only.
-- **Size** (gzip, unminified ESM): 33.9 kB pure, 25.0 kB `sqlite`, 2.5 kB `testing`.
+- **Size** (gzip, unminified ESM): 33.9 kB pure, 25.0 kB `sqlite`, 3.2 kB `testing`.
 
 ## Table of contents
 
@@ -303,18 +303,19 @@ Types: `EngineModule`, `EngineModuleSpec`, `EngineLayer`, `ModuleMigrationReport
 
 ### `@handijitcom/engine-kit/testing`
 
-| Name                                                            | What it does                                                                                                                                    |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createRandom(seed)`                                            | A seeded generator of numbers in [0, 1) (mulberry32).                                                                                           |
-| `generateSteps({ seed, length, ops, draws? })`                  | A world's steps: `{ op, draws }`, an operation listed twice drawn twice as often.                                                               |
-| `runWorld({ steps, setup, exec, invariants, teardown?, log? })` | Runs the steps and checks every invariant after each; `{ at, violation }` of the first broken promise (a throw is one).                         |
-| `checkInvariants(invariants, world)`                            | Every problem as `<name>: <problem>`.                                                                                                           |
-| `shrinkSteps(steps, run)`, `violationKind(violation)`           | The shortest world that breaks the same promise (delta debugging).                                                                              |
-| `checkWorlds({ seeds, length, ops, draws?, run })`              | A world per seed; a report with the shrunk replay per failure, empty when every promise held.                                                   |
-| `createTransactionAudit(db)`                                    | `connection`, `transaction(base)`, `measure(name, work)`, `findings`: an operation that writes outside a transaction or opens two is a finding. |
+| Name                                                            | What it does                                                                                                                                                                                                         |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createRandom(seed)`                                            | A seeded generator of numbers in [0, 1) (mulberry32).                                                                                                                                                                |
+| `generateSteps({ seed, length, ops, draws? })`                  | A world's steps: `{ op, draws }`, an operation listed twice drawn twice as often.                                                                                                                                    |
+| `runWorld({ steps, setup, exec, invariants, teardown?, log? })` | Runs the steps and checks every invariant after each; `{ at, violation }` of the first broken promise (a throw is one).                                                                                              |
+| `checkInvariants(invariants, world)`                            | Every problem as `<name>: <problem>`.                                                                                                                                                                                |
+| `shrinkSteps(steps, run)`, `violationKind(violation)`           | The shortest world that breaks the same promise (delta debugging).                                                                                                                                                   |
+| `checkWorlds({ seeds, length, ops, draws?, run })`              | A world per seed; a report with the shrunk replay per failure, empty when every promise held.                                                                                                                        |
+| `createTransactionAudit(db)`                                    | `connection`, `transaction(base)`, `measure(name, work)`, `findings`: an operation that writes outside a transaction or opens two is a finding.                                                                      |
+| `auditEngineChannels({ channels, operations, pages?, names? })` | One line per channel the list, the data process (`EngineWorld.ops`, every module on) and the screens' source disagree on; empty when they agree. `names`: settings, events and outputs that only look like channels. |
 
 Types: `WorldStep`, `WorldResult`, `Invariant`, `GenerateStepsOptions`, `RunWorldOptions`,
-`CheckWorldsOptions`, `AuditedConnection`, `TransactionAudit`.
+`CheckWorldsOptions`, `AuditedConnection`, `TransactionAudit`, `ChannelAuditOptions`.
 
 ## Guides
 
@@ -804,7 +805,7 @@ minifies):
 | ------------------- | --------- | -------- | -------- | ----------- |
 | `build/index.mjs`   | 128.72 kB | 33.86 kB | 28.77 kB | 37.00 kB    |
 | `build/sqlite.mjs`  | 91.02 kB  | 24.96 kB | 21.35 kB | 26.00 kB    |
-| `build/testing.mjs` | 7.00 kB   | 2.50 kB  | 2.14 kB  | 3.00 kB     |
+| `build/testing.mjs` | 7.00 kB   | 2.50 kB  | 2.14 kB  | 3.50 kB     |
 
 | Entry       | ESM                 | CommonJS            | Types                                       |
 | ----------- | ------------------- | ------------------- | ------------------------------------------- |

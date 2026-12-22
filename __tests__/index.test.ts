@@ -113,6 +113,7 @@ const SQLITE_EXPORTS = [
 ] as const;
 
 const TESTING_EXPORTS = [
+  "auditEngineChannels",
   "checkInvariants",
   "checkWorlds",
   "createRandom",

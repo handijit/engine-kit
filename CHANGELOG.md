@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-22
+
+### Added
+
+- `auditEngineChannels` (`/testing`): the channels the list, the data process and the screens disagree
+  on. An operation left out of the list was refused by main ("Bu işlem bu programda yok.") and no
+  engine test saw it, because the tests call the data process directly.
+
 ## [2.11.1] - 2026-12-22
 
 ### Fixed
