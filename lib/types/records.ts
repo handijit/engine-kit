@@ -367,6 +367,14 @@ type RecordDefinition<F extends FieldMap = FieldMap> = {
          * request's `choices` add the row anyway, update a candidate or skip it.
          */
         readonly duplicates?: readonly (keyof F & string)[];
+        /**
+         * 2.7: the form a field is compared in, for the key and the duplicate hint, when the
+         * same thing is written in more than one way: `{ plate: (text) => text.replace(/\s/g, "") }`
+         * makes "34ABC123" and "34 ABC 123" one. What is kept is what the file says.
+         */
+        readonly fold?: {
+          readonly [K in keyof F]?: (text: string) => string;
+        };
       };
   /** The export's columns (default the list's); `false` for none. */
   readonly export?:

@@ -63,6 +63,8 @@ const PURE_EXPORTS = [
   "serviceRecordOps",
   "recordExportTable",
   "recordImportCore",
+  "createFoldIndex",
+  "importFold",
   "sortColumn",
   "writeCell",
 ] as const;

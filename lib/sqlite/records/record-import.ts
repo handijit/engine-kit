@@ -4,6 +4,8 @@ import { identifier } from "@handijitcom/data/sqlite";
 import type { SqlValue, Store } from "@handijitcom/data/sqlite";
 import {
   columnValues,
+  createFoldIndex,
+  importFold,
   recordImportCore,
   refTable,
 } from "@handijitcom/engine-kit";
@@ -98,6 +100,25 @@ const createRecordImport = ({
     ).map((row) => row.id);
   };
 
+  /** Every live record by a field compared in the definition's own form. */
+  const folded = createFoldIndex(record, (name) =>
+    (
+      context.db
+        .prepare(
+          `SELECT id, ${identifier(name, "column name")} AS value FROM ${identifier(tableName, "table name")} WHERE deleted_at IS NULL ORDER BY id`
+        )
+        .all() as { id: string; value: unknown }[]
+    ).values()
+  );
+  const matching = (
+    name: string,
+    value: StoredValue,
+    limit: number
+  ): readonly string[] =>
+    importFold(record, name).isOwn
+      ? folded.find(name, value).slice(0, limit)
+      : holding(name, value, limit);
+
   return recordImportCore<RecordImportStep>({
     record,
     transaction: context.transaction,
@@ -127,12 +148,13 @@ const createRecordImport = ({
       return (text) =>
         ids.has(text) ? text : (byText.get(uniqueKey(text)) ?? null);
     },
+    onRun: folded.reset,
     existing: (keyField, value) => {
-      const found = holding(keyField, value, 1)[0];
+      const found = matching(keyField, value, 1)[0];
       return found === undefined ? null : get(found);
     },
     duplicates: {
-      find: (field, value) => holding(field, value, MAX_CANDIDATES),
+      find: (field, value) => matching(field, value, MAX_CANDIDATES),
       get,
     },
     write: (rowNumber, previous, values) => {

@@ -1,8 +1,4 @@
-import {
-  createImportPipeline,
-  isServiceError,
-  uniqueKey,
-} from "@handijitcom/data";
+import { createImportPipeline, isServiceError } from "@handijitcom/data";
 import type {
   FieldIssue,
   ImportBatchStore,
@@ -27,6 +23,7 @@ import type {
 } from "../../types/records";
 import { exportKind, plainText, readCell, writeCell } from "./record-cells";
 import type { RefFieldDef } from "./record-cells";
+import { importFold } from "./import-fold";
 import { recordSchemas } from "./record-schemas";
 import { checkRecordInput } from "./record-values";
 import type { StoredValue } from "./record-values";
@@ -48,6 +45,8 @@ type RecordImportCoreOptions<Step extends { readonly id: number }> = {
   texts?: Partial<EngineKitTexts>;
   /** A finder of a reference field's live records by display text (or id); made once per run. */
   refFinder: (field: RefFieldDef) => (text: string) => string | null;
+  /** Called before each run (a dry run, a commit): what the finders remember is read anew. */
+  onRun?: () => void;
   /** The live record whose import key field holds `value` (folded for a code), or null. */
   existing: (key: string, value: StoredValue) => ImportedRow | null;
   /**
@@ -107,6 +106,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
   text = plainText,
   texts,
   refFinder,
+  onRun,
   existing,
   write,
   takeBack,
@@ -171,6 +171,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
     rows: readonly (readonly WireCell[])[],
     apply: boolean
   ): { report: RecordImportReport; undo: Step[] } => {
+    onRun?.();
     let finders = new Map<string, (text: string) => string | null>();
     /** One finder per record and display field, a `rows` column's shared with a field's. */
     const findRef = (value: string, field: RefFieldDef): string | null => {
@@ -229,7 +230,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
       const keyValue =
         keyField === undefined ? null : (values[keyField] ?? null);
       if (keyValue !== null && issues.length === 0) {
-        const seen = uniqueKey(String(keyValue));
+        const seen = importFold(record, keyField as string).of(keyValue);
         const owner = seenKeys.get(seen) ?? rowNumber;
         if (owner !== rowNumber)
           issues.push({

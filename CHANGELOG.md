@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-22
+
+### Added
+
+- A definition's `import.fold`: the form its key and duplicate hint are compared in, so "34ABC123" in a
+  file finds "34 ABC 123" (`createFoldIndex`, `importFold`).
+- `RecordService.find`: the ids of the records whose field is a value, by the owner's own index. An import
+  asks it for its key, its hint and its references; without it every row ran a search over the whole
+  list (1,000 rows into 5,000 customers took minutes).
+
 ## [2.6.1] - 2026-12-22
 
 ### Fixed

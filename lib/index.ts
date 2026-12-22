@@ -74,6 +74,7 @@ import type {
   RecordChannels,
   RecordRequirement,
 } from "./shared/records/record-channels";
+import { createFoldIndex, importFold } from "./shared/records/import-fold";
 import {
   recordExportTable,
   recordImportCore,
@@ -266,6 +267,8 @@ export {
   serviceRecordOps,
   recordExportTable,
   recordImportCore,
+  createFoldIndex,
+  importFold,
   sortColumn,
   writeCell,
 };

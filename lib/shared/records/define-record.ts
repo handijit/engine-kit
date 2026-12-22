@@ -305,7 +305,7 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
     );
   }
   if (definition.import !== undefined && definition.import !== false) {
-    const { key, headers = {}, duplicates } = definition.import;
+    const { key, headers = {}, duplicates, fold = {} } = definition.import;
     if (key !== undefined)
       checkNames(where, fields, [key], "the import key", (field) =>
         field.kind === "boolean"
@@ -315,6 +315,12 @@ const checkActions = (where: string, definition: RecordDefinition): void => {
             : null
       );
     checkNames(where, fields, Object.keys(headers), "the import headers");
+    for (const name of Object.keys(fold))
+      if (name !== key && duplicates?.includes(name) !== true)
+        fail(
+          where,
+          `import.fold: "${name}" is neither the import key nor a duplicate hint`
+        );
     checkNames(
       where,
       fields,

@@ -20,6 +20,7 @@ import { draftRow } from "./draft-row";
 import type { CheckedQuery } from "./record-schemas";
 import { recordChannelNames, recordChannels } from "./record-channels";
 import type { RecordAction } from "./record-channels";
+import { createFoldIndex, importFold } from "./import-fold";
 import { recordExportTable, recordImportCore } from "./record-import-core";
 import type { RefFieldDef } from "./record-import-core";
 import { checkRecordInput } from "./record-values";
@@ -64,6 +65,16 @@ type RecordService = {
   };
   /** A live record, or null. */
   readonly get: (id: string) => RecordServiceRow | null;
+  /**
+   * 2.7: the ids of the live records whose `field` is `value`, by an index of the owner's own and
+   * in the form it compares the field in; undefined for a field it has no such way to (the search
+   * then finds it). An import asks this for its key, its duplicate hint and its references, a few
+   * times for every row.
+   */
+  readonly find?: (
+    field: string,
+    value: string
+  ) => readonly string[] | undefined;
   /** Adds (`id` null) or changes the record; answers its id. `previous`: the stored record. */
   readonly save: (
     save: RecordServiceSave,
@@ -114,7 +125,7 @@ type RecordServiceImportStep = {
 /** What an export and an import read of another record a reference field names. */
 type RecordServiceRefs = (
   record: string
-) => Pick<RecordService, "get" | "list"> | undefined;
+) => Pick<RecordService, "get" | "list" | "find"> | undefined;
 
 /** The events a write raises in its transaction. */
 type RecordServiceEvent = "saved" | "removed" | "restored";
@@ -212,7 +223,7 @@ const offsetOf = (cursor: string | null): number => {
  * The export and the import run engine-kit's own cell rules as a repository's do
  * (`recordExportTable`, `recordImportCore`): an export pages through `list` (a reference by its
  * record's display text, read through `refs`); an import finds a row's key and a reference by
- * the service's search (compared folded; a reference by one match only), writes each row by
+ * the service's `find`, else its search (compared folded; a reference by one match only), writes each row by
  * `save` in a savepoint of `transaction` (raising `saved`), and keeps its undo in `batches`, an
  * undo going back through `undoInsert` (else `remove`) and `save` under the version the import
  * left, a record changed since skipped. A duplicate
@@ -328,10 +339,12 @@ const serviceRecordOps = <F extends FieldMap>(
 
   /** The live rows whose `field` reads `value` (folded), among what a search finds. */
   const matching = (
-    owner: Pick<RecordService, "list">,
+    owner: Pick<RecordService, "list" | "find">,
     field: string,
     value: string
-  ): readonly RecordServiceRow[] => {
+  ): readonly string[] => {
+    const known = owner.find?.(field, value);
+    if (known !== undefined) return known;
     const key = uniqueKey(value);
     return owner
       .list({
@@ -348,8 +361,29 @@ const serviceRecordOps = <F extends FieldMap>(
           shown !== undefined &&
           uniqueKey(String(shown)) === key
         );
-      });
+      })
+      .map((row) => row.id);
   };
+
+  /** Every live record by a field compared in the definition's own form. */
+  const folded = createFoldIndex(record, function* (field) {
+    for (let offset = 0; ;) {
+      const { rows, total } = service.list({
+        search: "",
+        filters: {},
+        sort: record.list.defaultSort,
+        offset,
+        limit: PAGE_SIZE,
+      });
+      for (const row of rows) yield { id: row.id, value: row[field] };
+      offset += rows.length;
+      if (rows.length === 0 || offset >= total) return;
+    }
+  });
+  const own = (field: string, value: unknown): readonly string[] =>
+    importFold(record, field).isOwn
+      ? folded.find(field, value)
+      : matching(service, field, String(value));
 
   /** The display texts of the records a reference field names, by their service. */
   const refTexts = (
@@ -387,16 +421,16 @@ const serviceRecordOps = <F extends FieldMap>(
               if (owner === undefined) return null;
               if (owner.get(value) !== null) return value;
               const hits = matching(owner, field.display, value);
-              return hits.length === 1
-                ? (hits[0] as RecordServiceRow).id
-                : null;
+              return hits.length === 1 ? (hits[0] as string) : null;
             };
           },
-          existing: (key, value) =>
-            matching(service, key, String(value))[0] ?? null,
+          onRun: folded.reset,
+          existing: (key, value) => {
+            const [found] = own(key, value);
+            return found === undefined ? null : service.get(found);
+          },
           duplicates: {
-            find: (field, value) =>
-              matching(service, field, String(value)).map((row) => row.id),
+            find: own,
             get: (id) => service.get(id),
           },
           write: (row, previous, values) => {
