@@ -89,6 +89,11 @@ import type {
   RemovalSubject,
   RemovedDocuments,
 } from "./sqlite/operations/record-removal";
+import { removeRecord } from "./sqlite/operations/remove-record";
+import type {
+  RemoveRecordInput,
+  RemoveRecordOptions,
+} from "./sqlite/operations/remove-record";
 import { sampleOps } from "./sqlite/operations/sample-ops";
 import type {
   ClearedSample,
@@ -171,6 +176,7 @@ export {
   readPage,
   replaceChildren,
   readRemoval,
+  removeRecord,
   sampleOps,
   searchClause,
   searchOver,
@@ -229,6 +235,8 @@ export type {
   RemovalStay,
   RemovalSubject,
   RemovedDocuments,
+  RemoveRecordInput,
+  RemoveRecordOptions,
   SampleCall,
   SampleKeepOptions,
   SampleOpsOptions,

@@ -141,6 +141,13 @@ const CHEQUE = "treasury_cheque";
 /** The till's own tables: read for what goes from each account, apart from the other rows. */
 const MONEY = "treasury_";
 
+/** The ledger's rows, which only its own package takes out. */
+const LEDGER_TABLES: ReadonlySet<string> = new Set([
+  LEDGER,
+  "party_allocation",
+  "party_item_due",
+]);
+
 /** What the sample's removal does not need and a customer's does. */
 const MORE_PARTS: readonly RecordPart[] = [
   ["casefile_file", "party_id"],
@@ -246,14 +253,25 @@ type TillLine = {
 
 const nameOf = ([table, column]: RecordPart): string => `${table}.${column}`;
 
-/**
- * Reads what a customer or a vehicle is whole with, and changes nothing. A customer goes with the
- * vehicles only their own work was done on, their work, documents, debts, files and contracts; a
- * vehicle with all the work done on it, whoever's it was. What another record is owed stays
- * (`stays`), and rows no rule knows hold the removal (`blockers`), so nothing is lost unseen.
- * Answers null for a record that is not there.
- */
-const readRemoval = (
+/** A reading with the rows behind it, which the removal takes (`removeRecord`). */
+type FoundRemoval = {
+  readonly reading: RemovalReading;
+  /** The rows that go, by table; the till's own are in `lines`. */
+  readonly claims: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The rows that stay without what a column of theirs names. */
+  readonly ties: readonly {
+    readonly table: string;
+    readonly column: string;
+    readonly ids: readonly string[];
+  }[];
+  /** The till's lines that go, or the part of them that does. */
+  readonly lines: readonly { readonly id: string; readonly amount: number }[];
+  /** The party accounts that go whole. */
+  readonly accounts: readonly string[];
+};
+
+/** `readRemoval` with the rows behind it. */
+const findRemoval = (
   {
     data,
     registry,
@@ -264,7 +282,7 @@ const readRemoval = (
     blockers: ownBlockers = () => [],
   }: RemovalOptions,
   { id: subject, type }: RemovalSubject
-): RemovalReading | null => {
+): FoundRemoval | null => {
   const { db } = data;
   const tables = new Map<string, LinkedTable>(
     registry
@@ -488,6 +506,7 @@ const readRemoval = (
   const gone = list([...claims.values()].flatMap((ids) => [...ids]));
   const blockers: RemovalBlocker[] = [];
   const untied = new Set<string>();
+  const ties: FoundRemoval["ties"][number][] = [];
   for (const { isWorkedOut, key, links, name } of tables.values()) {
     if (isWorkedOut || /^(?:data|treasury)_/u.test(name)) continue;
     for (const { column, isJson, isPlain } of links) {
@@ -502,7 +521,8 @@ const readRemoval = (
       if (rows.length === 0) continue;
       if (!isLoose.has(nameOf([name, column])))
         blockers.push({ reason: "other", table: name, count: rows.length });
-      else if (name === DOCUMENT) for (const { id } of rows) untied.add(id);
+      else ties.push({ table: name, column, ids: rows.map(({ id }) => id) });
+      if (name === DOCUMENT) for (const { id } of rows) untied.add(id);
       else if (name === DOCUMENT_LINE)
         for (const id of documentsOf(rows.map((row) => row.id))) untied.add(id);
     }
@@ -706,17 +726,38 @@ const readRemoval = (
     blockers,
   };
   return {
-    ...reading,
-    token: sha256Hex(
-      JSON.stringify([
-        reading,
-        [...claims].map(([table, ids]) => [table, [...ids].sort()]).sort(),
-      ])
-    ),
+    reading: {
+      ...reading,
+      token: sha256Hex(
+        JSON.stringify([
+          reading,
+          [...claims].map(([table, ids]) => [table, [...ids].sort()]).sort(),
+        ])
+      ),
+    },
+    claims,
+    ties,
+    lines: lines
+      .filter(({ part }) => part !== 0)
+      .map(({ id, part }) => ({ id, amount: part })),
+    accounts: isWhole ? [...accounts] : [],
   };
 };
 
+/**
+ * Reads what a customer or a vehicle is whole with, and changes nothing. A customer goes with the
+ * vehicles only their own work was done on, their work, documents, debts, files and contracts; a
+ * vehicle with all the work done on it, whoever's it was. What another record is owed stays
+ * (`stays`), and rows no rule knows hold the removal (`blockers`), so nothing is lost unseen.
+ * Answers null for a record that is not there.
+ */
+const readRemoval = (
+  options: RemovalOptions,
+  subject: RemovalSubject
+): RemovalReading | null => findRemoval(options, subject)?.reading ?? null;
+
 export type {
+  FoundRemoval,
   RemovalAmount,
   RemovalBlocker,
   RemovalOptions,
@@ -727,4 +768,4 @@ export type {
   RemovalSubject,
   RemovedDocuments,
 };
-export { readRemoval };
+export { findRemoval, LEDGER_TABLES, readRemoval };

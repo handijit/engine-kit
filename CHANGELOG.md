@@ -14,6 +14,10 @@ All notable changes to this package are documented here. The format follows
   (`blockers`: an invoice that also has work that stays, a cheque that left the portfolio, a row no rule
   knows). The shared packages' tables are known; an engine names its own with `parts`, `customer`, `loose`,
   `roles` and `blockers`.
+- `removeRecord(options, { type, id, token })`: removes what `readRemoval` counted, in one transaction and for
+  good. The till's and the ledger's rows are taken out by their own packages (`removeMoney`, `removeLedger`),
+  what stays loses only its tie, and anything that fails on the way leaves the file as it was. Texts
+  `removalChanged` and `removalHeld`.
 
 ## [2.23.0] - 2026-12-23
 

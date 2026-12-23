@@ -85,6 +85,10 @@ type EngineKitTexts = {
   setupUnknown: string;
   /** A sample a record of the user's own leans on: it is not removed. */
   sampleUsed: string;
+  /** A removal asked with a reading that no longer holds. */
+  removalChanged: string;
+  /** A removal something holds (its `blockers`). */
+  removalHeld: string;
   /** A boolean in an export and a print. */
   yes: string;
   no: string;
@@ -158,6 +162,10 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   setupUnknown: "Bu seçenek programda yok.",
   sampleUsed:
     "Örnek kayıtlardan birini kendi kaydınızda kullandınız; örnek veri silinmedi. Önce o kaydınızı silin ya da başka kayda bağlayın.",
+  removalChanged:
+    "Siz bakarken kayıtlar değişti; hiçbir şey silinmedi. Silinecekleri yeniden gözden geçirin.",
+  removalHeld:
+    "Buna bağlı, önce sizin sonuçlandırmanız gereken kayıtlar var; hiçbir şey silinmedi.",
   yes: "Evet",
   no: "Hayır",
 });

@@ -179,4 +179,4 @@ const linkedTable = (
 };
 
 export type { LinkedTable, RecordPart };
-export { ID_LENGTH, JSON_LENGTHS, linkedTable, PARTS };
+export { ID_LENGTH, JSON_LENGTHS, linkedTable, PARTS, WORKED_OUT };
