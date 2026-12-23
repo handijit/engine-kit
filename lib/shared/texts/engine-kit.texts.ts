@@ -38,6 +38,8 @@ type EngineKitTexts = {
   rowsCell: (row: number, column: string, message: string) => string;
   /** A `rows` field given more rows than it keeps. */
   rowsTooMany: (max: number) => string;
+  /** An export or a printed list with more rows than are given at once. */
+  exportTooLong: (max: number) => string;
   /** Fewer rows given than are needed. */
   rowsTooFew: (min: number) => string;
   /** A code or a unique field another live record has. */
@@ -118,6 +120,8 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   fieldUnknown: "Bu alan burada değiştirilemez.",
   rowsCell: (row: number, column: string, message: string): string =>
     `${formatCount(row)}. satır, ${column}: ${message}`,
+  exportTooLong: (max: number): string =>
+    `Tek seferde en çok ${formatCount(max)} kayıt alınabilir. Listeyi süzerek parça parça alın.`,
   rowsTooMany: (max: number): string =>
     `En çok ${formatCount(max)} satır girin.`,
   rowsTooFew: (min: number): string => `En az ${formatCount(min)} satır girin.`,

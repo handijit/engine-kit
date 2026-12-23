@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.23.0] - 2026-12-23
+
+### Added
+
+- `RecordService.pageSize`: the most rows a service's `list` gives at once; an export reads that many at a
+  time. Default 500, as before; `tableView` and `tableRecord` say 30 000. A service that keeps its own list
+  gives its number here: every page sorts the whole list again, so small pages make a long export slow.
+- `exportTooLong`, `MAX_EXPORT_ROWS` and the text `exportTooLong`.
+
+### Fixed
+
+- An export dropped every row after the 100 000th without a word. It has no limit now: past the rows of an
+  Excel sheet the file goes on in a second one (`@handijitcom/data` 2.18.0 or newer writes it).
+- With a `maxRows` of the caller's, and for a printed list (100 000 rows unless `maxRows` is less), a longer
+  list is refused with a sentence that says how many fit; it is never cut.
+- An export counts its rows once instead of on every page.
+
 ## [2.22.0] - 2026-12-23
 
 ### Added

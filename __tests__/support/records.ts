@@ -198,7 +198,12 @@ export type RecordWorld = {
 
 /** A fresh in-memory file with both records' repositories over one engine context. */
 export const openRecordWorld = (
-  options: { batches?: boolean; undo?: boolean; text?: boolean } = {}
+  options: {
+    batches?: boolean;
+    undo?: boolean;
+    text?: boolean;
+    maxRows?: number;
+  } = {}
 ): RecordWorld => {
   const db = openDatabase({
     path: ":memory:",
@@ -234,6 +239,7 @@ export const openRecordWorld = (
     ...(options.undo === false ? {} : { undo }),
     ...(options.batches === false ? {} : { batches }),
     ...(options.text === false ? {} : { text }),
+    ...(options.maxRows === undefined ? {} : { maxRows: options.maxRows }),
   };
   const events: string[] = [];
   for (const type of [

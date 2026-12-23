@@ -21,7 +21,12 @@ import type { CheckedQuery } from "./record-schemas";
 import { recordChannelNames, recordChannels } from "./record-channels";
 import type { RecordAction } from "./record-channels";
 import { createFoldIndex, importFold } from "./import-fold";
-import { recordExportTable, recordImportCore } from "./record-import-core";
+import {
+  exportTooLong,
+  MAX_EXPORT_ROWS,
+  recordExportTable,
+  recordImportCore,
+} from "./record-import-core";
 import type { RefFieldDef } from "./record-import-core";
 import { checkRecordInput } from "./record-values";
 import type { StoredValue } from "./record-values";
@@ -67,6 +72,10 @@ type RecordService = {
     /** 2.14: the count stopped at `countLimit`: there are more than `total`. */
     readonly isTotalCapped?: boolean;
   };
+  /**
+   * 2.23: the most rows `list` gives at once; an export reads that many at a time. Default 500.
+   */
+  readonly pageSize?: number;
   /** A live record, or null. */
   readonly get: (id: string) => RecordServiceRow | null;
   /**
@@ -166,7 +175,7 @@ type ServiceRecordOpsOptions = {
   refs?: RecordServiceRefs;
   /** The company's time zone, for an exported instant. Default Europe/Istanbul. */
   timeZone?: string;
-  /** The most rows an export reads. Default 100 000. */
+  /** The most rows an export writes; a longer one is refused, never cut. No limit by default. */
   maxRows?: number;
 };
 
@@ -194,7 +203,7 @@ const THROWING: ReadonlySet<RecordAction> = new Set<RecordAction>([
 /** How many rows a lookup of an import reads at most. */
 const LOOKUP_LIMIT = 50;
 
-/** How many rows an export reads at a time. */
+/** How many rows an export reads at a time of a service that does not say. */
 const PAGE_SIZE = 500;
 
 /** A row's value of a field, null when the row does not have it. */
@@ -247,7 +256,7 @@ const serviceRecordOps = <F extends FieldMap>(
     batches,
     refs,
     timeZone,
-    maxRows = 100_000,
+    maxRows = MAX_EXPORT_ROWS,
   }: ServiceRecordOpsOptions
 ): Readonly<Record<string, (input?: unknown) => unknown>> => {
   const record = definition as unknown as RecordDefinition;
@@ -319,26 +328,30 @@ const serviceRecordOps = <F extends FieldMap>(
     return row;
   };
 
-  /** Every row an export's query finds, page by page, up to `maxRows`. */
+  /** Every row an export's query finds, page by page; more than `maxRows` are refused. */
   const allRows = (query: CheckedQuery): RecordServiceRow[] => {
     const rows: RecordServiceRow[] = [];
     if (query.deleted === "only") return rows;
-    for (;;) {
+    let total = Infinity;
+    while (rows.length < total) {
+      const isFirst = rows.length === 0;
       const page = service.list({
         search: query.search.trim(),
         filters: query.filters,
         sort: query.sort,
         offset: rows.length,
-        limit: Math.min(PAGE_SIZE, maxRows - rows.length),
+        limit: service.pageSize ?? PAGE_SIZE,
+        // Counted once: nothing is written between the pages.
+        ...(isFirst ? {} : { countLimit: 1 }),
       });
-      rows.push(...page.rows);
-      if (
-        page.rows.length === 0 ||
-        rows.length >= page.total ||
-        rows.length >= maxRows
-      )
-        return rows;
+      if (isFirst) {
+        total = page.total;
+        if (total > maxRows) throw exportTooLong(sentences, maxRows);
+      }
+      if (page.rows.length === 0) break;
+      for (const row of page.rows) rows.push(row);
     }
+    return rows;
   };
 
   /** The live rows whose `field` reads `value` (folded), among what a search finds. */

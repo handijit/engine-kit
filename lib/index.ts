@@ -77,6 +77,8 @@ import type {
 } from "./shared/records/record-channels";
 import { createFoldIndex, importFold } from "./shared/records/import-fold";
 import {
+  exportTooLong,
+  MAX_EXPORT_ROWS,
   recordExportTable,
   recordImportCore,
 } from "./shared/records/record-import-core";
@@ -274,6 +276,8 @@ export {
   saved,
   sectorSettingDefaults,
   serviceRecordOps,
+  exportTooLong,
+  MAX_EXPORT_ROWS,
   recordExportTable,
   recordImportCore,
   createFoldIndex,

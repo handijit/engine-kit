@@ -622,6 +622,22 @@ describe("createRecordRepository: export and print", () => {
     ).toEqual(["Ad", "Kod"]);
   });
 
+  test("should refuse a list longer than its most rows, exported or printed, and cut neither", () => {
+    const fits = openRecordWorld({ maxRows: 6 });
+    seed(fits);
+    const total = fits.products.exportTable().rows.length;
+    const world = openRecordWorld({ maxRows: total - 1 });
+    seed(world);
+    const words = `Tek seferde en çok ${String(total - 1)} kayıt alınabilir.`;
+    expect(() => world.products.exportTable()).toThrow(words);
+    expect(() =>
+      world.products.print({ kind: "list", query: {} } as never)
+    ).toThrow(words);
+    expect(world.products.exportTable({ search: "ayran" }).rows).not.toEqual(
+      []
+    );
+  });
+
   test("should name a term key as it is without a text function, and keep a time zone", () => {
     const world = openRecordWorld({ text: false });
     world.products.save({

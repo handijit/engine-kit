@@ -239,12 +239,30 @@ describe("serviceRecordOps: export and import", () => {
     ).toBe("item.plural");
   });
 
-  test("should page an export up to its most rows, and stop where the service runs out", () => {
+  test("should refuse an export longer than its most rows, count it once, and stop where the service runs out", () => {
     const world = openWorld();
     for (const code of ["A", "B", "C", "D", "E"])
       add(world, { code, name: code });
-    const { call } = openOps(world, { maxRows: 3 });
-    expect((call("export", {}) as { rows: unknown[] }).rows).toHaveLength(3);
+    expect(() => openOps(world, { maxRows: 4 }).call("export", {})).toThrow(
+      "Tek seferde en çok 4 kayıt alınabilir."
+    );
+    const asked: object[] = [];
+    const paged: RecordService = {
+      ...world.service,
+      pageSize: 2,
+      list: (query) => {
+        const { countLimit, limit, offset } = query;
+        asked.push({ countLimit, limit, offset });
+        return world.service.list(query);
+      },
+    };
+    const { call } = openOps({ ...world, service: paged }, { maxRows: 5 });
+    expect((call("export", {}) as { rows: unknown[] }).rows).toHaveLength(5);
+    expect(asked).toEqual([
+      { countLimit: undefined, limit: 2, offset: 0 },
+      { countLimit: 1, limit: 2, offset: 2 },
+      { countLimit: 1, limit: 2, offset: 4 },
+    ]);
     const short = openOps(
       {
         ...world,

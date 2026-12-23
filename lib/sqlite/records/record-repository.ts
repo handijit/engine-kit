@@ -27,6 +27,8 @@ import {
   recordColumns,
   recordTable,
   refTable,
+  exportTooLong,
+  MAX_EXPORT_ROWS,
   recordExportTable,
 } from "@handijitcom/engine-kit";
 import type {
@@ -58,6 +60,9 @@ import { createRecordImport } from "./record-import";
 import type { RecordImportStep } from "./record-import";
 import { filterSql, pageSql } from "./record-query";
 
+/** The most rows a printed list gives: thousands of pages already. */
+const MAX_PRINT_ROWS = 100_000;
+
 /** Options of `createRecordRepository`. */
 type RecordRepositoryOptions = {
   /** The engine's table prefix (`stocksales_`). */
@@ -70,7 +75,10 @@ type RecordRepositoryOptions = {
   text?: (ref: TextRef) => string;
   /** The company's time zone, for an exported instant. Default Europe/Istanbul. */
   timeZone?: string;
-  /** The most rows an export or a list print reads. Default 100 000. */
+  /**
+   * The most rows an export or a printed list gives; a longer one is refused, never cut. No limit
+   * by default for an export, 100 000 for a printed list.
+   */
   maxRows?: number;
   texts?: Partial<EngineKitTexts>;
 };
@@ -144,7 +152,7 @@ const createRecordRepository = <
 ): RecordRepository<F> => {
   const record = definition as unknown as RecordDefinition;
   const { prefix, undo, batches, text, timeZone, texts } = options;
-  const maxRows = options.maxRows ?? 100_000;
+  const maxRows = options.maxRows ?? MAX_EXPORT_ROWS;
   const sentences: EngineKitTexts = { ...ENGINE_KIT_TEXTS, ...texts };
   const show =
     text ?? ((ref: TextRef) => (typeof ref === "string" ? ref : ref.term));
@@ -604,20 +612,20 @@ const createRecordRepository = <
     };
   };
 
-  /** Every row a query finds, in its order (an export, a list print), up to `maxRows`. */
-  const allRows = (query: unknown): RowOf<F>[] => {
+  /** Every row a query finds, in its order (an export, a list print); more than `most` are refused. */
+  const allRows = (query: unknown, most: number): RowOf<F>[] => {
     const checked = checkedQuery(query);
     const { where, params } = filterSql(record, checked);
     const page = pageSql(record, { ...checked, cursor: null }, sentences);
-    return store
-      .list({
-        where,
-        params,
-        orderBy: page.orderBy,
-        limit: maxRows,
-        deleted: checked.deleted,
-      })
-      .map(toRow);
+    const rows = store.list({
+      where,
+      params,
+      orderBy: page.orderBy,
+      limit: most + 1,
+      deleted: checked.deleted,
+    });
+    if (rows.length > most) throw exportTooLong(sentences, most);
+    return rows.map(toRow);
   };
 
   /** The display text of the records a reference field names, read in chunks. */
@@ -645,7 +653,9 @@ const createRecordRepository = <
   const exportTable = (query?: unknown): RecordExportTable =>
     recordExportTable(
       record,
-      allRows(query) as unknown as readonly Readonly<Record<string, unknown>>[],
+      allRows(query, maxRows) as unknown as readonly Readonly<
+        Record<string, unknown>
+      >[],
       {
         text: show,
         refTexts,
@@ -665,7 +675,7 @@ const createRecordRepository = <
         kind: "list",
         template: null,
         fields: record.list.columns.map((column) => column.field),
-        rows: allRows(request.query),
+        rows: allRows(request.query, Math.min(maxRows, MAX_PRINT_ROWS)),
       };
     }
     if (request.kind === "detail") {

@@ -60,7 +60,9 @@ type TableRecordSpec = TableViewSpec & {
   readonly removed?: (row: RecordServiceRow) => void;
 };
 
-type TableView = Required<Pick<RecordService, "find" | "get" | "list">>;
+type TableView = Required<
+  Pick<RecordService, "find" | "get" | "list" | "pageSize">
+>;
 
 /**
  * An order with the direction asked for on its first term, a comma inside brackets not taken for
@@ -80,6 +82,12 @@ const directed = (order: string, direction: "ASC" | "DESC"): string => {
     ? order
     : `${first} ${direction}${order.slice(end)}`;
 };
+
+/**
+ * An export's page. Each page sorts the whole list again, so it is as large as a caller can still
+ * ask for by its ids (`IN (?, …)`: SQLite binds 32 766 at most).
+ */
+const PAGE_SIZE = 30_000;
 
 /** A record's list, card and import search over one table, for a record written elsewhere. */
 const tableView = (
@@ -113,6 +121,7 @@ const tableView = (
     return { ...row, ...read(row) };
   };
   return {
+    pageSize: PAGE_SIZE,
     list: ({ search, filters: asked, sort, offset, limit, countLimit }) => {
       const direction = sort.direction === "desc" ? "DESC" : "ASC";
       const sorted = sorts[sort.field];

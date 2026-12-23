@@ -457,6 +457,15 @@ type RecordExportOptions = {
   texts?: Partial<EngineKitTexts>;
 };
 
+/** An export has no limit of its own: the writer goes on in a second sheet past Excel's own rows. */
+const MAX_EXPORT_ROWS = Number.MAX_SAFE_INTEGER - 1;
+
+/** An export longer than its limit is refused whole: a file that is cut says nothing of it. */
+const exportTooLong = (sentences: EngineKitTexts, max: number): EngineError =>
+  new EngineError(sentences.exportTooLong(max), "INVALID", {
+    details: { reason: "exportTooLong", max },
+  });
+
 /**
  * A record's rows as an export's table (`writeCell` for each cell): the export's columns
  * (default the list's), each headed by its field's label, a reference by its record's display
@@ -527,4 +536,4 @@ export type {
   RecordImportCoreOptions,
   RefFieldDef,
 };
-export { recordExportTable, recordImportCore };
+export { exportTooLong, MAX_EXPORT_ROWS, recordExportTable, recordImportCore };
