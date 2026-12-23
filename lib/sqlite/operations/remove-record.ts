@@ -140,7 +140,7 @@ const removeRecord = (
     const found = findRemoval(options, subject);
     if (found === null)
       throw new EngineError(sentences.recordNotFound, "NOT_FOUND");
-    const { accounts, claims, lines, reading, ties } = found;
+    const { accounts, claims, lines, money, reading, ties } = found;
     if (reading.token !== token)
       throw new EngineError(sentences.removalChanged, "CONFLICT", {
         details: { reason: "removalChanged" },
@@ -153,9 +153,10 @@ const removeRecord = (
     const idsOf = (table: string): readonly string[] => [
       ...(claims.get(table) ?? []),
     ];
-    const gone = JSON.stringify(
-      [...claims.values()].flatMap((ids) => [...ids])
-    );
+    const gone = JSON.stringify([
+      ...money,
+      ...[...claims.values()].flatMap((ids) => [...ids]),
+    ]);
     const IN = "IN (SELECT value FROM json_each(?))";
 
     if (lines.length > 0 || accounts.length > 0)

@@ -43,6 +43,7 @@ const PARTS: readonly RecordPart[] = [
   ["customerapproval_result", "request_id"],
   ["customerapproval_result_line", "result_id"],
   ["customerapproval_withdrawal", "request_id"],
+  ["doctemplate_print", "record_id"],
   ["dynamicform_answer", "response_id"],
   ["dynamicform_revision", "template_id"],
   ["employee_salary", "staff_id"],

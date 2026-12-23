@@ -15,6 +15,21 @@ const all = (
   db.prepare(sql).all(...values) as Record<string, unknown>[];
 const ids = (world: World, table: string): unknown[] =>
   all(world, `SELECT id FROM ${table} ORDER BY id`).map((row) => row["id"]);
+/** The kept papers whose record is in no table. */
+const orphans = (world: World): unknown[] => {
+  const known = new Set(
+    world.registry
+      .list()
+      .filter(
+        ({ columns, name }) =>
+          name !== "doctemplate_print" && Object.hasOwn(columns, "id")
+      )
+      .flatMap(({ name }) => ids(world, name))
+  );
+  return all(world, "SELECT id, record_id FROM doctemplate_print").filter(
+    (row) => !known.has(row["record_id"])
+  );
+};
 /** Every row of the file, to compare it before and after. */
 const contents = (world: World): string =>
   JSON.stringify(
@@ -210,6 +225,46 @@ describe("removeRecord (2.24)", () => {
       reason: null,
     });
     expect(ids(world, "party_contact")).toEqual(["ali", "merve"]);
+  });
+
+  test("the kept papers and files of what goes go too, a shared receipt's stay", () => {
+    const world = garage();
+    const { put } = world;
+    put("treasury_deposit", { id: "dep", movement_id: "t1" });
+    put(
+      "doctemplate_print",
+      { id: "slip", record_id: "j1", data: "Merve Koç" },
+      { id: "bill", record_id: "d1", data: "Merve Koç" },
+      { id: "receipt", record_id: "t1", data: "Merve Koç" },
+      { id: "deposit", record_id: "dep", data: "Merve Koç" },
+      { id: "other", record_id: "d3", data: "Ali Kaya" }
+    );
+    put("attachment_document", { id: "scan", entity_id: "t1", current_no: 1 });
+    const options = optionsOf(world);
+    const reading = readRemoval(options, { type: "contact", id: "merve" });
+    expect(reading?.blockers).toEqual([]);
+    remove(options, { type: "contact", id: "merve" });
+    expect(ids(world, "doctemplate_print")).toEqual(["other"]);
+    expect(ids(world, "attachment_document")).toEqual([]);
+    expect(orphans(world)).toEqual([]);
+
+    // The car alone: 1.000 of the 1.300 receipt was for its work.
+    const shared = garage();
+    shared.put("asset_object", { id: "bike", code: "34ORN900" });
+    shared.db.exec(
+      "UPDATE workorder_work_order SET object_id = 'bike' WHERE id = 'j1'"
+    );
+    shared.put(
+      "doctemplate_print",
+      { id: "slip", record_id: "j1" },
+      { id: "receipt", record_id: "t1" }
+    );
+    remove(optionsOf(shared), { type: "object", id: "bike" });
+    expect(ids(shared, "doctemplate_print")).toEqual(["receipt"]);
+    expect(orphans(shared)).toEqual([]);
+    // Then the customer: the rest of the receipt goes, and its paper.
+    remove(optionsOf(shared), { type: "contact", id: "merve" });
+    expect(ids(shared, "doctemplate_print")).toEqual([]);
   });
 
   test("a reading that no longer holds, a held removal and a record that is gone are refused", () => {

@@ -18,6 +18,9 @@ All notable changes to this package are documented here. The format follows
   good. The till's and the ledger's rows are taken out by their own packages (`removeMoney`, `removeLedger`),
   what stays loses only its tie, and anything that fails on the way leaves the file as it was. Texts
   `removalChanged` and `removalHeld`.
+- A kept paper (`@handijitcom/doc-template`'s `doctemplate_print`) is a part of the record it was printed for: it
+  goes with it, and stays with a sample record that stays. A payment that goes whole takes its kept receipt
+  and its files along.
 
 ## [2.23.0] - 2026-12-23
 

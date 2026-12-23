@@ -266,6 +266,8 @@ type FoundRemoval = {
   }[];
   /** The till's lines that go, or the part of them that does. */
   readonly lines: readonly { readonly id: string; readonly amount: number }[];
+  /** The till's rows that go whole, with the cheques and deposits. */
+  readonly money: readonly string[];
   /** The party accounts that go whole. */
   readonly accounts: readonly string[];
 };
@@ -501,9 +503,67 @@ const findRemoval = (
     close();
   }
 
+  // A card that goes whole goes with its collections; else only what was set against these debts.
+  const isWhole = idsOf(ACCOUNT).size > 0;
+  const ledger = list(idsOf(LEDGER));
+  /** The till's lines that go, each with how much of it (a part, when it paid for more). */
+  const lines =
+    tables.has(LEDGER) && has(["treasury_movement", "party_movement_id"])
+      ? all<Omit<TillLine, "part">>(
+          isWhole
+            ? `SELECT t.id AS id, t.account_id AS account, t.amount AS amount, m.id AS movement,
+                      m.currency AS currency, m.amount AS whole, m.amount AS paid,
+                      m.side = 'credit' AND m.reversal_of IS NULL AND m.reversed_by IS NULL AS isCollection
+                 FROM treasury_movement t LEFT JOIN ${LEDGER} m ON m.id = t.party_movement_id
+                WHERE t.party_movement_id IN (SELECT value FROM json_each(?1))
+                   OR t.party_account_id IN (SELECT value FROM json_each(?2))`
+            : `SELECT t.id AS id, t.account_id AS account, t.amount AS amount, m.id AS movement,
+                      m.currency AS currency, m.amount AS whole, SUM(a.amount) AS paid,
+                      m.side = 'credit' AS isCollection
+                 FROM party_allocation a
+                 JOIN ${LEDGER} m ON m.id = CASE WHEN a.debit_id IN (SELECT value FROM json_each(?1))
+                   THEN a.credit_id ELSE a.debit_id END
+                 JOIN treasury_movement t ON t.party_movement_id = m.id
+                WHERE a.deleted_at IS NULL AND a.reversal_of IS NULL AND a.reversed_by IS NULL
+                  AND (a.debit_id IN (SELECT value FROM json_each(?1)))
+                    <> (a.credit_id IN (SELECT value FROM json_each(?1)))
+                GROUP BY t.id`,
+          ...(isWhole ? [ledger, list(accounts)] : [ledger])
+        ).map((line): TillLine => ({
+          ...line,
+          // In the till's own money: the whole line, or its share of what the line paid.
+          part:
+            line.paid === line.whole
+              ? line.amount
+              : Math.round((line.amount * line.paid) / line.whole),
+        }))
+      : [];
+  // The till's own rows that go whole: their kept receipts and their files go with them.
+  const wholeLines = lines
+    .filter(({ amount, part }) => part === amount)
+    .map(({ id }) => id);
+  const money = [
+    ...wholeLines,
+    ...[
+      ["treasury_batch", "party_account_id", isWhole ? accounts : []] as const,
+      ["treasury_cheque", "party_account_id", isWhole ? accounts : []] as const,
+      [
+        "treasury_deposit",
+        "party_account_id",
+        isWhole ? accounts : [],
+      ] as const,
+      ["treasury_deposit", "movement_id", wholeLines] as const,
+    ].flatMap(([table, column, ids]) => naming([table, column], ids)),
+  ];
+  fresh.push(...money);
+  close();
+
   // Rows that name what goes and stay: their tie is emptied, or they hold the removal.
   const isLoose = new Set([...LOOSE, ...loose]);
-  const gone = list([...claims.values()].flatMap((ids) => [...ids]));
+  const gone = list([
+    ...money,
+    ...[...claims.values()].flatMap((ids) => [...ids]),
+  ]);
   const blockers: RemovalBlocker[] = [];
   const untied = new Set<string>();
   const ties: FoundRemoval["ties"][number][] = [];
@@ -607,41 +667,6 @@ const findRemoval = (
       .filter(({ kind }) => (kind === "image") === isImage)
       .reduce((sum, { count }) => sum + count, 0);
 
-  // A card that goes whole goes with its collections; else only what was set against these debts.
-  const isWhole = idsOf(ACCOUNT).size > 0;
-  const ledger = list(idsOf(LEDGER));
-  /** The till's lines that go, each with how much of it (a part, when it paid for more). */
-  const lines =
-    tables.has(LEDGER) && has(["treasury_movement", "party_movement_id"])
-      ? all<Omit<TillLine, "part">>(
-          isWhole
-            ? `SELECT t.id AS id, t.account_id AS account, t.amount AS amount, m.id AS movement,
-                      m.currency AS currency, m.amount AS whole, m.amount AS paid,
-                      m.side = 'credit' AND m.reversal_of IS NULL AND m.reversed_by IS NULL AS isCollection
-                 FROM treasury_movement t LEFT JOIN ${LEDGER} m ON m.id = t.party_movement_id
-                WHERE t.party_movement_id IN (SELECT value FROM json_each(?1))
-                   OR t.party_account_id IN (SELECT value FROM json_each(?2))`
-            : `SELECT t.id AS id, t.account_id AS account, t.amount AS amount, m.id AS movement,
-                      m.currency AS currency, m.amount AS whole, SUM(a.amount) AS paid,
-                      m.side = 'credit' AS isCollection
-                 FROM party_allocation a
-                 JOIN ${LEDGER} m ON m.id = CASE WHEN a.debit_id IN (SELECT value FROM json_each(?1))
-                   THEN a.credit_id ELSE a.debit_id END
-                 JOIN treasury_movement t ON t.party_movement_id = m.id
-                WHERE a.deleted_at IS NULL AND a.reversal_of IS NULL AND a.reversed_by IS NULL
-                  AND (a.debit_id IN (SELECT value FROM json_each(?1)))
-                    <> (a.credit_id IN (SELECT value FROM json_each(?1)))
-                GROUP BY t.id`,
-          ...(isWhole ? [ledger, list(accounts)] : [ledger])
-        ).map((line): TillLine => ({
-          ...line,
-          // In the till's own money: the whole line, or its share of what the line paid.
-          part:
-            line.paid === line.whole
-              ? line.amount
-              : Math.round((line.amount * line.paid) / line.whole),
-        }))
-      : [];
   const collections = lines.filter(({ isCollection }) => isCollection === 1);
   const paid = new Map<string, number>();
   for (const line of collections)
@@ -740,6 +765,7 @@ const findRemoval = (
     lines: lines
       .filter(({ part }) => part !== 0)
       .map(({ id, part }) => ({ id, amount: part })),
+    money,
     accounts: isWhole ? [...accounts] : [],
   };
 };
