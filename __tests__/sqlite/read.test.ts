@@ -6,9 +6,11 @@ import {
   allOf,
   fieldOf,
   flagClause,
+  hasWord,
   inClause,
   readPage,
   searchClause,
+  searchOver,
   textOf,
 } from "../../lib/sqlite";
 import { openRecordWorld } from "../support/records";
@@ -54,6 +56,96 @@ describe("read helpers", () => {
         limit: 5,
       }).rows
     ).toEqual([{ code: "K004" }]);
+  });
+});
+
+describe("a phone in a search", () => {
+  const found = (search: string, texts: readonly string[]): string[] => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("CREATE TABLE card (search TEXT)");
+    const insert = db.prepare("INSERT INTO card VALUES (?)");
+    for (const text of texts) insert.run(text);
+    const { params, sql } = searchClause("search", search);
+    return (
+      db.prepare(`SELECT search FROM card WHERE ${sql}`).all(...params) as {
+        search: string;
+      }[]
+    ).map((row) => row.search);
+  };
+  const AYSE = "ayse yilmaz 905325551234 kadikoy";
+  const CAN = "can demir 902125559876";
+  const PAPER = "sft20260001234 2026 5 1234567";
+  const all = [AYSE, CAN, PAPER];
+
+  test.each([
+    "0532 555 12 34",
+    "532 555 12 34",
+    "05325551234",
+    "5325551234",
+    "+90 532 555 12 34",
+    "0090 532 555 12 34",
+    "(0532) 555-12-34",
+    "905325551234",
+    "0532",
+    "0532 555",
+    "532555",
+    "5551234",
+    "555 12 34",
+    "12 34",
+    "ayşe 0532 555 12 34",
+    "0532 555 kadıköy",
+  ])("%s finds the card however it is written", (search) => {
+    expect(found(search, all)).toEqual([AYSE]);
+  });
+
+  test("the last four digits find the card, and still what they found before", () => {
+    expect(found("1234", all)).toEqual([AYSE, PAPER]);
+    expect(found("9876", all)).toEqual([CAN]);
+  });
+
+  test.each([
+    // [search, what it finds]: a year, a paper's number, a barcode, a phone of nobody.
+    ["2026", [PAPER]],
+    ["sft2026000", [PAPER]],
+    ["5", [PAPER]],
+    ["123", [PAPER]],
+    ["12345", [PAPER]],
+    ["8690000012345", []],
+    ["0533 555 12 34", []],
+    ["mehmet 0532 555 12 34", []],
+    ["555123", []],
+  ] as const)("%s reads as no phone it is not", (search, rows) => {
+    expect(found(search, all)).toEqual(rows);
+  });
+});
+
+describe("a search over several places", () => {
+  test("each word in any of them, a phone in the card behind the row", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE card (id INTEGER PRIMARY KEY, search TEXT);
+      CREATE TABLE room (search TEXT, card INTEGER);
+      INSERT INTO card VALUES (1, 'ayse yilmaz 905325551234'), (2, 'can demir 902125559876');
+      INSERT INTO room VALUES ('oda 101', 1), ('oda 102', 2);`);
+    const found = (search: string): unknown => {
+      const { params, sql } = searchOver(
+        [
+          hasWord("r.search"),
+          `r.card IN (SELECT id FROM card WHERE ${hasWord("search")})`,
+        ],
+        search
+      );
+      return db
+        .prepare(
+          `SELECT r.search AS room FROM room r WHERE ${sql === "" ? "1" : sql}`
+        )
+        .all(...params)
+        .map((row) => row["room"]);
+    };
+    expect(found("ayşe 101")).toEqual(["oda 101"]);
+    expect(found("ayşe 102")).toEqual([]);
+    expect(found("0212 555 98 76")).toEqual(["oda 102"]);
+    expect(found("oda 1234")).toEqual(["oda 101"]);
+    expect(found("")).toEqual(["oda 101", "oda 102"]);
   });
 });
 

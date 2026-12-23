@@ -122,10 +122,12 @@ import type {
 import {
   allOf,
   flagClause,
+  hasWord,
   inClause,
   rangeClause,
   readPage,
   searchClause,
+  searchOver,
 } from "./sqlite/read";
 import type { Clause } from "./sqlite/read";
 import { replaceChildren, tableRecord, tableView } from "./sqlite/table-record";
@@ -149,6 +151,7 @@ export {
   fieldOf,
   firstRunOps,
   flagClause,
+  hasWord,
   inClause,
   operation,
   operationTable,
@@ -157,6 +160,7 @@ export {
   replaceChildren,
   sampleOps,
   searchClause,
+  searchOver,
   searchOps,
   settingsOps,
   setupOps,

@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-12-23
+
+### Added
+
+- `searchOver(parts, search)` and `hasWord(column)`: the search of a list whose words stand in several tables,
+  with the same reading of a phone.
+
+### Fixed
+
+- A list's search (`searchClause`, `tableRecord`, `tableView`, the record store) reads a phone however it is
+  typed: "0532 555 12 34", "05325551234", "+90 532…", its beginning, its last seven or four digits, also beside
+  a name. A card keeps the number as one word ("905325551234"), of which only the beginning was found. Numbers
+  find everything they found before; no stored search text changes.
+
 ## [2.21.2] - 2026-12-23
 
 ### Fixed

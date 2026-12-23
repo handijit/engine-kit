@@ -1,27 +1,20 @@
-import { searchText, searchWords } from "@handijitcom/data";
 import type { SqlValue } from "@handijitcom/data/sqlite";
 import { EngineError, sortColumn } from "@handijitcom/engine-kit";
-import { normalizePhone } from "@handijitcom/tr";
 import type {
   CheckedQuery,
   EngineKitTexts,
   RecordDefinition,
 } from "@handijitcom/engine-kit";
 
+import { searchClause } from "../read";
+
 /** A query's condition in SQL over the record's table, with its parameters. */
 type QuerySql = { readonly where: string; readonly params: SqlValue[] };
 
-/** The most words a search reads. */
-const MAX_WORDS = 8;
-
-/** `%`, `_` and the escape itself taken literally in a LIKE pattern. */
-const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
-
 /**
  * A query's search and filters as SQL (data contract §8.1): every searched word must start a
- * word of the `search` column (a record without searched fields ignores the search), or, when a
- * phone is searched and the whole search is a Turkish number, its E.164 form must (a phone is
- * kept in E.164, so "0532 123 45 67" finds "+905321234567"); `choice`
+ * word of the `search` column (a record without searched fields ignores the search), or a phone
+ * typed whole or in part is read as one (`searchClause`); `choice`
  * and `ref` filters match any of their values (over a `ref-list`, a record that has any of
  * them), `boolean` the value, `range` and `date-range`
  * their bounds (both included). An empty filter value filters nothing.
@@ -36,25 +29,9 @@ const filterSql = (
     (field) => field.search === true
   );
   if (searched) {
-    const words = searchWords(query.search, MAX_WORDS);
-    const phoneSearched = Object.values(definition.fields).some(
-      (field) => field.search === true && field.kind === "phone"
-    );
-    const e164 = phoneSearched ? normalizePhone(query.search) : undefined;
-    const like = "(' ' || search) LIKE ? ESCAPE '\\'";
-    if (e164 === undefined)
-      for (const word of words) {
-        conditions.push(like);
-        params.push(`% ${escapeLike(word)}%`);
-      }
-    else {
-      // A number has digits, so its words are never empty.
-      conditions.push(`((${words.map(() => like).join(" AND ")}) OR ${like})`);
-      params.push(
-        ...words.map((word) => `% ${escapeLike(word)}%`),
-        `% ${searchText(e164)}%`
-      );
-    }
+    const { sql, params: words } = searchClause("search", query.search);
+    if (sql !== "") conditions.push(sql);
+    params.push(...words);
   }
   const filters = new Map(
     (definition.list.filters ?? []).map((filter) => [filter.id, filter])

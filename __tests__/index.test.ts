@@ -96,6 +96,8 @@ const SQLITE_EXPORTS = [
   "readPage",
   "sampleOps",
   "searchClause",
+  "searchOver",
+  "hasWord",
   "searchOps",
   "settingsOps",
   "settingTable",

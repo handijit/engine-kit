@@ -1,22 +1,77 @@
-import { searchText } from "@handijitcom/data";
+import { searchWords } from "@handijitcom/data";
 import type { SqlConnection, SqlValue } from "@handijitcom/data/sqlite";
 
 /** A piece of a WHERE clause and its parameters. */
 type Clause = { readonly sql: string; readonly params: readonly SqlValue[] };
 
+/** The most words a search reads. */
+const MAX_WORDS = 8;
+
+/**
+ * What finds the Turkish phone these typed digits may be, in a folded text that keeps a phone as one
+ * word of its E.164 digits ("905325551234"): the phone's beginning ("0532 555", six digits also
+ * without the 0) or its end ("555 12 34", the last four). LIKE patterns; none for other numbers.
+ */
+const phonePatterns = (typed: string): readonly string[] => {
+  const national = typed.replace(/^(?:00)?90(?=\d{10}$)|^0(?=[2-58])/, "");
+  const { length } = national;
+  const isBegun = national !== typed;
+  const starts = isBegun ? length >= 3 : length >= 6;
+  const ends = !isBegun && (length === 4 || length >= 6);
+  if (length > 10) return [];
+  return [
+    ...(starts ? [`% 90${national}%`] : []),
+    ...(ends && length < 10
+      ? [`% 90${"_".repeat(10 - length)}${national} %`]
+      : []),
+  ];
+};
+
+/** Whether a folded text holds what a `?` of `searchOver` is bound to: a word's beginning, a phone. */
+const hasWord = (column: string): string => `(' ' || ${column} || ' ') LIKE ?`;
+
+/**
+ * The search of a list whose words stand in several places: every word in one of the `parts`, each
+ * an SQL test of one word with `hasWord` in it (`c.id IN (SELECT … WHERE ${hasWord("p.search")})`).
+ * Numbers typed after each other are also read as one phone, however it is written: "0532 555 12 34",
+ * "+90 532…", "555 12 34", its last four digits.
+ */
+const searchOver = (parts: readonly string[], search: string): Clause => {
+  const runs: string[][] = [];
+  let isNumber = false;
+  for (const word of searchWords(search, MAX_WORDS)) {
+    const wasNumber = isNumber;
+    isNumber = /^\d+$/.test(word);
+    if (isNumber && wasNumber) runs.at(-1)?.push(word);
+    else runs.push([word]);
+  }
+  const part = parts.join(" OR ");
+  const binds = part.split("?").length - 1;
+  const has = (pattern: string): Clause => ({
+    sql: part,
+    params: Array.from({ length: binds }, () => pattern),
+  });
+  return allOf(
+    runs.map((words) => {
+      const typed = words.join("");
+      const either = [
+        allOf(words.map((word) => has(`% ${word}%`))),
+        ...(/^\d+$/.test(typed) ? phonePatterns(typed).map(has) : []),
+      ];
+      return {
+        sql: either.map(({ sql }) => `(${sql})`).join(" OR "),
+        params: either.flatMap(({ params }) => params),
+      };
+    })
+  );
+};
+
 /**
  * The search of a list (data contract section 8.1): each folded word of the text must start a
- * word of the row's `search` column.
+ * word of the row's `search` column, or a phone in it (`searchOver`).
  */
-const searchClause = (column: string, search: string): Clause => {
-  const words = searchText(search)
-    .split(" ")
-    .filter((word) => word !== "");
-  return {
-    sql: words.map(() => `(' ' || ${column}) LIKE ?`).join(" AND "),
-    params: words.map((word) => `% ${word}%`),
-  };
-};
+const searchClause = (column: string, search: string): Clause =>
+  searchOver([hasWord(column)], search);
 
 /** Clauses joined with AND, an empty one left out; none left is an empty clause. */
 const allOf = (clauses: readonly Clause[]): Clause => {
@@ -131,8 +186,10 @@ export {
   allOf,
   countRows,
   flagClause,
+  hasWord,
   inClause,
   rangeClause,
   readPage,
   searchClause,
+  searchOver,
 };
