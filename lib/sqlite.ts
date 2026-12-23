@@ -77,6 +77,18 @@ import type {
   OperationTable,
   OperationWorld,
 } from "./sqlite/operations/operation-table";
+import { readRemoval } from "./sqlite/operations/record-removal";
+import type {
+  RemovalAmount,
+  RemovalBlocker,
+  RemovalOptions,
+  RemovalReading,
+  RemovalRole,
+  RemovalScope,
+  RemovalStay,
+  RemovalSubject,
+  RemovedDocuments,
+} from "./sqlite/operations/record-removal";
 import { sampleOps } from "./sqlite/operations/sample-ops";
 import type {
   ClearedSample,
@@ -158,6 +170,7 @@ export {
   rangeClause,
   readPage,
   replaceChildren,
+  readRemoval,
   sampleOps,
   searchClause,
   searchOver,
@@ -207,6 +220,15 @@ export type {
   OperationSpec,
   OperationTable,
   OperationWorld,
+  RemovalAmount,
+  RemovalBlocker,
+  RemovalOptions,
+  RemovalReading,
+  RemovalRole,
+  RemovalScope,
+  RemovalStay,
+  RemovalSubject,
+  RemovedDocuments,
   SampleCall,
   SampleKeepOptions,
   SampleOpsOptions,

@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `readRemoval(options, { type: "contact" | "object", id })`: what would go with a customer or a vehicle, and
+  nothing is written. It counts the rows of every table, the photos, the documents with their totals, the
+  collections and what each till would have less; names what stays (`stays`) and what holds the removal
+  (`blockers`: an invoice that also has work that stays, a cheque that left the portfolio, a row no rule
+  knows). The shared packages' tables are known; an engine names its own with `parts`, `customer`, `loose`,
+  `roles` and `blockers`.
+
 ## [2.23.0] - 2026-12-23
 
 ### Added
