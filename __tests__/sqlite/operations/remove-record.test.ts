@@ -18,13 +18,11 @@ const ids = (world: World, table: string): unknown[] =>
 /** The kept papers whose record is in no table. */
 const orphans = (world: World): unknown[] => {
   const known = new Set(
-    world.registry
-      .list()
-      .filter(
-        ({ columns, name }) =>
-          name !== "doctemplate_print" && Object.hasOwn(columns, "id")
-      )
-      .flatMap(({ name }) => ids(world, name))
+    all(
+      world,
+      `SELECT m.name AS name FROM sqlite_master m JOIN pragma_table_info(m.name) c ON c.name = 'id'
+        WHERE m.type = 'table' AND m.name <> 'doctemplate_print'`
+    ).flatMap(({ name }) => ids(world, name as string))
   );
   return all(world, "SELECT id, record_id FROM doctemplate_print").filter(
     (row) => !known.has(row["record_id"])
