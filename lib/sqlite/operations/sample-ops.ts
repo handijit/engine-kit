@@ -30,7 +30,8 @@ type SampleScriptContext = {
   readonly today: string;
   /**
    * Runs `work` at a moment of the company's past, `day` at `time` (local, "HH:MM", default
-   * "09:00"): what a service dates by the company's clock is dated then.
+   * "09:00"): what a service dates by the company's clock is dated then. Without a time, today's
+   * work is never ahead of the clock: a load before 09:00 writes it at the moment it runs.
    */
   readonly on: (day: string, work: () => void, time?: string) => void;
   /** Whether the program has a module: a script writes only through the modules it has. */
@@ -105,6 +106,9 @@ const keyedTables = (
     .list()
     .filter((table) => table.key.length === 1 && isSampleable(table.name))
     .map((table) => ({ table: table.name, key: table.key[0] as string }));
+
+/** When a sample's day is written unless the script says a time. */
+const SAMPLE_TIME = "09:00";
 
 /** The classes whose rows are the program's own: a number series, a total, a code list. */
 const TECHNICAL: ReadonlySet<TableDefinition["class"]> = new Set([
@@ -192,11 +196,18 @@ const sampleOps = <Extra extends object = object>(
         const before = new Map(
           tables.map((table) => [table.table, new Set(keysOf(table))])
         );
+        const today = clock.today();
+        // Taken once: today's works follow one another, and none is ahead of the clock.
+        const back = Math.min(
+          clock.at(today, SAMPLE_TIME, () => clock.offset()),
+          0
+        );
         script(call, {
           ...(extra as Extra),
-          today: clock.today(),
-          on: (day, work, time = "09:00") => {
-            clock.at(day, time, work);
+          today,
+          on: (day, work, time) => {
+            if (time === undefined && day === today) clock.shifted(back, work);
+            else clock.at(day, time ?? SAMPLE_TIME, work);
           },
           has: world.isModuleOn,
         });

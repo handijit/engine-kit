@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.21.2] - 2026-12-23
+
+### Fixed
+
+- `sampleOps`: a script's `on(today, work)` without a time wrote at 09:00 even when the sample was loaded
+  before it, so the records were in the future. Such a load now writes them at the moment it runs, in the
+  order the script writes them. A time the script gives (an appointment later today) is kept as it is.
+
 ## [2.21.1] - 2026-12-23
 
 ### Fixed

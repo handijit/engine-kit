@@ -1,5 +1,6 @@
 import { createTableRegistry, defineTable, newId } from "@handijitcom/data";
 import { markSample } from "@handijitcom/data/sqlite";
+import { instantToZonedTime, zonedTimeToInstant } from "@handijitcom/date";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -21,9 +22,13 @@ type Extra = { readonly stageSet: string };
 
 const open = (
   script: SampleScript<Extra>,
-  options: Partial<SampleOpsOptions<Extra>> = {}
+  options: Partial<SampleOpsOptions<Extra>> = {},
+  at?: string
 ) => {
-  const file = openOperationWorld({ off: ["field"] });
+  const file = openOperationWorld({
+    off: ["field"],
+    ...(at === undefined ? {} : { at }),
+  });
   const categories = createRecordRepository(file.context, CATEGORY, {
     prefix: PREFIX,
     undo: file.undo,
@@ -119,6 +124,66 @@ describe("sampleOps", () => {
     expect(valueOf(sample["sample.status"]?.())).toEqual({ rows: 0 });
     expect(file.context.journal.verify().ok).toBe(true);
   });
+
+  test.each([
+    ["00:10", "00:10"],
+    ["02:30", "02:30"],
+    ["08:59", "08:59"],
+    ["13:00", "09:00"],
+    ["23:50", "09:00"],
+  ])(
+    "should never date today's work ahead of a load at %s, nor lose its order",
+    (loaded, written) => {
+      const start = zonedTimeToInstant("2026-12-14", loaded, {
+        timeZone: "Europe/Istanbul",
+      });
+      const local = (moment: string) =>
+        instantToZonedTime(Date.parse(moment), {
+          timeZone: "Europe/Istanbul",
+        });
+      const moments: string[] = [];
+      const later: string[] = [];
+      const file = open(
+        (call, { on, today }) => {
+          const write = () => moments.push(call<string>("clock.now"));
+          const tick = (seconds: number) => {
+            file.moveTo(new Date(start + seconds * 1000).toISOString());
+          };
+          on("2026-12-13", write);
+          on(today, write);
+          // The load goes on past the next minute, 08:59's past 09:00.
+          tick(45);
+          on(today, write);
+          tick(90);
+          on(today, write);
+          write();
+          on(today, () => later.push(call<string>("clock.now")), "23:55");
+          on("2026-12-15", () => later.push(call<string>("clock.now")));
+        },
+        {},
+        new Date(start).toISOString()
+      );
+      valueOf(file.sample["sample.load"]?.());
+      expect(local(moments[0] as string)).toMatchObject({
+        date: "2026-12-13",
+        time: "09:00:00",
+      });
+      expect(local(moments[1] as string)).toMatchObject({
+        date: "2026-12-14",
+        time: `${written}:00`,
+      });
+      expect(moments).toEqual([...moments].sort());
+      expect(new Set(moments.slice(0, 4)).size).toBe(4);
+      expect(Date.parse(moments[3] as string)).toBeLessThanOrEqual(
+        start + 90_000
+      );
+      // A time the script gives, and a day to come, are the script's own.
+      expect(later.map((moment) => local(moment).time)).toEqual([
+        "23:55:00",
+        "09:00:00",
+      ]);
+    }
+  );
 
   test("should take what was written for it since, and stay whole while a record leans on it", () => {
     const later: string[] = [];
