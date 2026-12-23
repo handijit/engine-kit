@@ -116,6 +116,7 @@ const SQLITE_EXPORTS = [
   "moduleTables",
   "orderModules",
   "readRemoval",
+  "removeRecord",
   "recordModuleStep",
   "recordOps",
   "setAsideTables",
