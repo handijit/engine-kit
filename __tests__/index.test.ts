@@ -21,6 +21,8 @@ const PURE_EXPORTS = [
   "SETUP_CHANNELS",
   "inputSchema",
   "LIST_COUNT_LIMIT",
+  "MAX_EXPORT_ROWS",
+  "exportTooLong",
   "localizeTexts",
   "parseInput",
   "readablePhone",
