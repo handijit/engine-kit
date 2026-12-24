@@ -1,5 +1,8 @@
 import type { EngineChannels } from "@handijitcom/engine-kit";
 
+/** `operationTable`'s own mark of an operation it runs in no transaction: `/sqlite` is a bundle apart. */
+const READ_MARK = Symbol.for("@handijitcom/engine-kit:read");
+
 /** What `auditEngineChannels` compares. */
 type ChannelAuditOptions = {
   /** The engine's list, the one its main and preload take (`engineChannels`). */
@@ -18,12 +21,17 @@ type ChannelAuditOptions = {
 /** A quoted dotted or colon-divided name: `"party.client:list"`, `"party.client"`. */
 const NAME = /(["'`])([a-z][\w-]*(?:[.:][A-Za-z][\w-]*)+)\1/g;
 
+/** Whether `operationTable` runs it as a read, outside any transaction. */
+const isRead = (operation: unknown): boolean =>
+  typeof operation === "function" && READ_MARK in operation;
+
 const familyOf = (name: string): string => name.split(/[.:]/, 1)[0] as string;
 
 /**
  * Finds the channels an engine's three parts disagree on, one line each: an operation the data
  * process holds and the list does not name (main refuses it, "Bu işlem bu programda yok."), one
- * listed that nothing answers, and one a screen names that a page may not call. A screen may name
+ * listed that nothing answers, one a screen names that a page
+ * may not call, and a write that runs as a read, so that a fault halfway leaves a part of it. A screen may name
  * a record without its verb (`channel="party.client"`). A channel built from parts is not seen.
  */
 const auditEngineChannels = ({
@@ -41,6 +49,12 @@ const auditEngineChannels = ({
     ...[...listed]
       .filter((channel) => !Object.hasOwn(operations, channel))
       .map((channel) => `${channel}: listed, no operation answers it`),
+    ...channels.writes
+      .filter((channel) => isRead(operations[channel]))
+      .map(
+        (channel) =>
+          `${channel}: listed as a write, runs in no transaction (needs "write" or "undo")`
+      ),
   ];
   const families = new Set([...listed].map(familyOf));
   const records = new Set(

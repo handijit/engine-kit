@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.25.0] - 2026-12-24
+
+### Added
+
+- `watchTransactions(db)` of `/testing`: put in an engine's test world, it fails a test whose operation writes
+  outside a transaction or in two of them, however the rows are written. A fault or a power cut halfway
+  through such an operation leaves a part of it in the file.
+
+### Changed
+
+- `auditEngineChannels` also names an operation the channel list calls a write and `operationTable` runs as a
+  read, in no transaction (neither `write` nor `undo`).
+
 ## [2.24.0] - 2026-12-24
 
 ### Added

@@ -136,6 +136,7 @@ const TESTING_EXPORTS = [
   "runWorld",
   "shrinkSteps",
   "violationKind",
+  "watchTransactions",
 ] as const;
 
 const sorted = (names: readonly string[]): string[] =>

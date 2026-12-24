@@ -11,6 +11,9 @@ import type {
   StandardSchema,
 } from "@handijitcom/engine-kit";
 
+/** What an operation that runs in no transaction wears, for `auditEngineChannels` of `/testing`. */
+const READ_MARK = Symbol.for("@handijitcom/engine-kit:read");
+
 /**
  * A hand-written operation: its input's schema (Zod 4 or any Standard Schema) and its work.
  * `undo` names the undo step of a write the undo stack takes back; `write` alone is a write taken
@@ -64,9 +67,8 @@ const operationTable = (
   specs: Readonly<Record<string, AnyOperationSpec>>
 ): Record<string, (input?: unknown) => OperationAnswer> =>
   Object.fromEntries(
-    Object.entries(specs).map(([channel, spec]) => [
-      channel,
-      (input?: unknown): OperationAnswer => {
+    Object.entries(specs).map(([channel, spec]) => {
+      const operationOf = (input?: unknown): OperationAnswer => {
         try {
           if (!world.isModuleOn(module))
             throw new EngineError(
@@ -88,8 +90,14 @@ const operationTable = (
         } catch (error) {
           return refusalOf(error);
         }
-      },
-    ])
+      };
+      return [
+        channel,
+        spec.undo === undefined && spec.write !== true
+          ? Object.assign(operationOf, { [READ_MARK]: true })
+          : operationOf,
+      ];
+    })
   );
 
 export type {

@@ -35,6 +35,12 @@ import type {
   WorldStep,
 } from "./testing/worlds";
 
+import { watchTransactions } from "./testing/watch-transactions";
+import type {
+  TransactionWatch,
+  WatchedConnection,
+} from "./testing/watch-transactions";
+
 export {
   auditDialogs,
   auditEngineChannels,
@@ -49,6 +55,7 @@ export {
   runWorld,
   shrinkSteps,
   violationKind,
+  watchTransactions,
 };
 export type {
   AuditedConnection,
@@ -62,6 +69,8 @@ export type {
   RunWorldOptions,
   SampleRemovalAuditOptions,
   TransactionAudit,
+  TransactionWatch,
+  WatchedConnection,
   WorldResult,
   WorldStep,
 };
