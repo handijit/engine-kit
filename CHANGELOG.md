@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.27.0] - 2026-12-24
+
+### Added
+
+- `watchScans(db, tables)` of `/testing`: put in an engine's test world, it names every query that reads the
+  whole of a table that grows with the business, from SQLite's own plan, which a test's few rows never show.
+
+### Fixed
+
+- The removal of a record that is no longer there carries `details.reason` (`recordNotFound`), as every
+  other operation on a missing record does.
+
 ## [2.26.0] - 2026-12-24
 
 ### Added

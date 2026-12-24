@@ -136,6 +136,7 @@ const TESTING_EXPORTS = [
   "runWorld",
   "shrinkSteps",
   "violationKind",
+  "watchScans",
   "watchTransactions",
 ] as const;
 

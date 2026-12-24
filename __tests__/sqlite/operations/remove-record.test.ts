@@ -296,7 +296,10 @@ describe("removeRecord (2.24)", () => {
       })
     );
     expect(() => remove(options, { type: "object", id: "yok" })).toThrow(
-      expect.objectContaining({ code: "NOT_FOUND" })
+      expect.objectContaining({
+        code: "NOT_FOUND",
+        details: { reason: "recordNotFound" },
+      })
     );
     expect(contents(world)).toBe(before);
     expect(options.undo.clear).not.toHaveBeenCalled();

@@ -35,6 +35,8 @@ import type {
   WorldStep,
 } from "./testing/worlds";
 
+import { watchScans } from "./testing/watch-scans";
+import type { ScannedConnection, ScanWatch } from "./testing/watch-scans";
 import { watchTransactions } from "./testing/watch-transactions";
 import type {
   TransactionWatch,
@@ -55,6 +57,7 @@ export {
   runWorld,
   shrinkSteps,
   violationKind,
+  watchScans,
   watchTransactions,
 };
 export type {
@@ -68,6 +71,8 @@ export type {
   RecordFieldAuditOptions,
   RunWorldOptions,
   SampleRemovalAuditOptions,
+  ScannedConnection,
+  ScanWatch,
   TransactionAudit,
   TransactionWatch,
   WatchedConnection,

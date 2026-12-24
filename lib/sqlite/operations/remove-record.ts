@@ -139,7 +139,9 @@ const removeRecord = (
   return data.transaction(() => {
     const found = findRemoval(options, subject);
     if (found === null)
-      throw new EngineError(sentences.recordNotFound, "NOT_FOUND");
+      throw new EngineError(sentences.recordNotFound, "NOT_FOUND", {
+        details: { reason: "recordNotFound" },
+      });
     const { accounts, claims, lines, money, reading, ties } = found;
     if (reading.token !== token)
       throw new EngineError(sentences.removalChanged, "CONFLICT", {
