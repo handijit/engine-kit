@@ -242,7 +242,7 @@ const sqlOf = (
 /**
  * An engine's own tables, each written once: `defineSchema("salon_", { client: { columns: … } })`
  * makes `salon_client`. What a published engine's step says never changes: a later table is a new
- * step's.
+ * step's (`defineTables`).
  */
 const defineSchema = <Name extends string>(
   prefix: string,
@@ -260,13 +260,36 @@ const defineSchema = <Name extends string>(
   });
 };
 
-/** A sector's tables (`defineSectorSchema`). */
+/** Tables beside those of a schema's first step (`defineTables`, `defineSectorSchema`). */
 type SectorSchema<Name extends string> = {
-  /** Every table's `CREATE TABLE` and indexes: a migration step of `defineSectorModule`. */
+  /** Every table's `CREATE TABLE` and indexes: a migration step. */
   readonly sql: string;
   readonly table: Readonly<Record<Name, TableDefinition>>;
   readonly tables: readonly TableDefinition[];
 };
+
+const beside = <Name extends string>(
+  prefix: string,
+  tables: Readonly<Record<Name, SchemaTable>>,
+  classOf: Parameters<typeof declare>[2]
+): SectorSchema<Name> => {
+  const table = Object.freeze(declare(prefix, tables, classOf));
+  return Object.freeze({
+    sql: sqlOf(prefix, tables).join("\n\n"),
+    table,
+    tables: Object.freeze(Object.values<TableDefinition>(table)),
+  });
+};
+
+/**
+ * The tables an engine adds in a later step, written as `defineSchema` writes the first ones and
+ * without the settings table, which the first step made.
+ */
+const defineTables = <Name extends string>(
+  prefix: string,
+  tables: Readonly<Record<Name, SchemaTable>>
+): SectorSchema<Name> =>
+  beside(prefix, tables, ({ class: kind = "main" }) => ({ class: kind }));
 
 /**
  * A program's own tables beside its engine's, written as `defineSchema` writes the engine's:
@@ -276,17 +299,11 @@ type SectorSchema<Name extends string> = {
 const defineSectorSchema = <Name extends string>(
   sector: string,
   tables: Readonly<Record<Name, Omit<SchemaTable, "class" | "key">>>
-): SectorSchema<Name> => {
-  const prefix = `paket_${sector}_`;
-  const table = Object.freeze(
-    declare(prefix, tables, () => ({ class: "package", rule: "main" }))
-  );
-  return Object.freeze({
-    sql: sqlOf(prefix, tables).join("\n\n"),
-    table,
-    tables: Object.freeze(Object.values<TableDefinition>(table)),
-  });
-};
+): SectorSchema<Name> =>
+  beside(`paket_${sector}_`, tables, () => ({
+    class: "package",
+    rule: "main",
+  }));
 
 export type { EngineSchema, SchemaColumn, SchemaTable, SectorSchema };
-export { column, defineSchema, defineSectorSchema };
+export { column, defineSchema, defineSectorSchema, defineTables };

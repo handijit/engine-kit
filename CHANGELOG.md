@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.28.0] - 2026-12-24
+
+### Added
+
+- `defineTables(prefix, tables)` of `/sqlite`: the tables an engine adds in a later step, without the settings table
+  `defineSchema` always writes.
+
 ## [2.27.0] - 2026-12-24
 
 ### Added

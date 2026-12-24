@@ -129,7 +129,12 @@ import type {
   TransferImportKind,
   TransferOpsOptions,
 } from "./sqlite/operations/transfer-ops";
-import { column, defineSchema, defineSectorSchema } from "./sqlite/schema";
+import {
+  column,
+  defineSchema,
+  defineSectorSchema,
+  defineTables,
+} from "./sqlite/schema";
 import type {
   EngineSchema,
   SchemaColumn,
@@ -160,6 +165,7 @@ export {
   allOf,
   column,
   defineSchema,
+  defineTables,
   defineSectorSchema,
   companyLetterhead,
   createCompanyClock,

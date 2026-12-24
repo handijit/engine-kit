@@ -83,6 +83,7 @@ const SQLITE_EXPORTS = [
   "createSettingStore",
   "defineSchema",
   "defineSectorSchema",
+  "defineTables",
   "column",
   "flagClause",
   "rangeClause",

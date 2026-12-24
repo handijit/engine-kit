@@ -2,7 +2,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import { expect, it } from "vitest";
 
-import { column, defineSchema, defineSectorSchema } from "../../lib/sqlite";
+import {
+  column,
+  defineSchema,
+  defineSectorSchema,
+  defineTables,
+} from "../../lib/sqlite";
 
 const SCHEMA = defineSchema("shop_", {
   client: {
@@ -131,4 +136,28 @@ it("makes a sector's tables under its own prefix, with no settings table", () =>
     rule: "main",
   });
   db.close();
+});
+
+it("a later step's tables come without the settings table", () => {
+  const later = defineTables("shop_", {
+    visit: { columns: { client_id: column.ref("shop_client") } },
+    seen: {
+      class: "derived",
+      columns: { client_id: column.anyId },
+      key: ["client_id"],
+    },
+  });
+  expect(later.tables.map(({ class: kind, name }) => [name, kind])).toEqual([
+    ["shop_visit", "main"],
+    ["shop_seen", "derived"],
+  ]);
+  expect(later.sql).not.toContain("shop_setting");
+  const db = new DatabaseSync(":memory:");
+  db.exec(SCHEMA.sql);
+  db.exec(later.sql);
+  expect(
+    db
+      .prepare("SELECT COUNT(*) AS n FROM pragma_table_info('shop_visit')")
+      .get()
+  ).toEqual({ n: 6 });
 });
