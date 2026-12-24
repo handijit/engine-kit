@@ -32,8 +32,12 @@ describe("watchScans", () => {
     ]);
   });
 
-  it("leaves an index, a small table and a query's own rows alone", () => {
+  it("leaves an index, a small table, a new row and a query's own rows alone", () => {
     const { db, watch } = openShop();
+    db.exec(
+      "CREATE TABLE copy (id INTEGER PRIMARY KEY, of_sale REFERENCES sale (id))"
+    );
+    db.prepare("INSERT INTO sale (id) VALUES (?)").run(1);
     db.prepare("SELECT * FROM sale WHERE day = ?").all("2026-12-24");
     db.prepare("SELECT * FROM sale ORDER BY day LIMIT 50").all();
     db.prepare("SELECT * FROM sale WHERE id = ?").get(1);

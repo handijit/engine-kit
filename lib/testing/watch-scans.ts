@@ -24,7 +24,9 @@ const isCalled = (sql: string, table: string, name: string): boolean =>
 /**
  * Finds the queries that read every row of a table that grows with the business (movements, documents,
  * contacts), which a test's few rows never show: SQLite's own plan is asked for each query as it is
- * prepared, and the plan is the same at ten rows and at a million. A walk of an index is no finding.
+ * prepared, and the plan is the same at ten rows and at a million. A walk of an index is no finding, nor
+ * is a row written: the plan of an INSERT names the tables its foreign keys would look at only when a
+ * reference is still missing.
  * For an engine's test world: put before the first operation, `findings` read after the last.
  */
 const watchScans = (
@@ -36,10 +38,7 @@ const watchScans = (
   const found: string[] = [];
   db.prepare = (sql) => {
     const statement = prepare(sql);
-    if (
-      asked.has(sql) ||
-      !/^\s*(?:SELECT|WITH|INSERT|UPDATE|DELETE)\b/iu.test(sql)
-    )
+    if (asked.has(sql) || !/^\s*(?:SELECT|WITH|UPDATE|DELETE)\b/iu.test(sql))
       return statement;
     asked.add(sql);
     const steps = prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as {
