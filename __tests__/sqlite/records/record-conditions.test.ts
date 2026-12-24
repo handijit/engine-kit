@@ -199,6 +199,34 @@ describe("a field that belongs to one answer of another", () => {
   });
 });
 
+describe("a field that belongs to a number", () => {
+  const GOODS = {
+    ...BUYER,
+    fields: {
+      name: BUYER.fields.name,
+      vat: { kind: "number", label: "KDV", scale: "pct2" },
+      reason: {
+        kind: "text",
+        label: "Neden",
+        required: true,
+        visibleWhen: { field: "vat", is: [0] },
+      },
+    },
+  } as unknown as RecordDefinition;
+  const reasonOf = (values: Record<string, unknown>) =>
+    checkRecordInput(defineRecord(GOODS), { name: "Külçe", ...values });
+
+  test("is asked only at the value it names, never at none", () => {
+    expect(reasonOf({ vat: 0 }).issues).toMatchObject([{ field: "reason" }]);
+    expect(reasonOf({ vat: 0, reason: "230" }).values.reason).toBe("230");
+    expect(reasonOf({ vat: 2_000, reason: "230" })).toMatchObject({
+      issues: [],
+      values: { reason: null },
+    });
+    expect(reasonOf({ reason: "230" }).values.reason).toBeNull();
+  });
+});
+
 describe("a condition the record cannot keep", () => {
   type Fields = Record<string, FieldDef>;
   const withFields = (fields: Record<string, unknown>) => () =>
@@ -217,12 +245,12 @@ describe("a condition the record cannot keep", () => {
     [
       "no such field",
       { x: text({ field: "yok", is: true }) },
-      /choice or a boolean/,
+      /a choice, a boolean or a number/,
     ],
     [
       "a text field",
       { x: text({ field: "name", is: "a" }) },
-      /choice or a boolean/,
+      /a choice, a boolean or a number/,
     ],
     [
       "a field that is hidden itself",
@@ -235,6 +263,14 @@ describe("a condition the record cannot keep", () => {
       /can have/,
     ],
     ["no value", { x: text({ field: "type", is: [] }) }, /can have/],
+    [
+      "a number's value in words",
+      {
+        x: text({ field: "rate", is: ["0"] }),
+        rate: { kind: "integer", label: "Oran" },
+      },
+      /can have/,
+    ],
     ["the title", { name: text(isCompany) }, /the title/],
     [
       "a read-only answer",

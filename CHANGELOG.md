@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.26.0] - 2026-12-24
+
+### Added
+
+- `visibleWhen` may name a number or an integer field, with a list of its values as they are kept: a reason asked
+  only at a VAT of zero is `{ field: "vat_rate", is: [0] }`. The record form of app-kit already follows it.
+
 ## [2.25.0] - 2026-12-24
 
 ### Added

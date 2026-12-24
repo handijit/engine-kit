@@ -172,11 +172,12 @@ type FieldKindName = FieldKind["kind"];
 
 /**
  * When a field is asked: another field of the record, a choice or a yes or no, has this value (or
- * one of these).
+ * one of these). A number or an integer is asked with a list of its values as they are kept
+ * (`[0]`; 2.26).
  */
 type FieldCondition = {
   readonly field: string;
-  readonly is: string | boolean | readonly string[];
+  readonly is: string | boolean | readonly (string | number)[];
 };
 
 /** One field of a record: its kind and how the record screen and the checks treat it. */

@@ -447,13 +447,14 @@ const checkConditions = (where: string, definition: RecordDefinition): void => {
     if (visibleWhen === undefined) continue;
     const at = `visibleWhen of "${name}"`;
     const control = own(fields, visibleWhen.field);
+    const isNumber = control?.kind === "number" || control?.kind === "integer";
     if (
       control === undefined ||
-      (control.kind !== "choice" && control.kind !== "boolean")
+      (control.kind !== "choice" && control.kind !== "boolean" && !isNumber)
     )
       return fail(
         where,
-        `${at} names a choice or a boolean field of the record`
+        `${at} names a choice, a boolean or a number field of the record`
       );
     if (control.visibleWhen !== undefined)
       fail(where, `${at} names a field that is always asked`);
@@ -467,10 +468,12 @@ const checkConditions = (where: string, definition: RecordDefinition): void => {
       ? visibleWhen.is
       : [visibleWhen.is];
     const options: readonly unknown[] =
-      control.kind === "boolean"
-        ? [true, false]
-        : control.options.map(({ value }) => value);
-    if (values.length === 0 || values.some((value) => !options.includes(value)))
+      control.kind === "choice"
+        ? control.options.map(({ value }) => value)
+        : [true, false];
+    const canHave = (value: unknown): boolean =>
+      isNumber ? Number.isSafeInteger(value) : options.includes(value);
+    if (values.length === 0 || !values.every(canHave))
       fail(where, `${at} asks for a value "${visibleWhen.field}" can have`);
   }
 };
