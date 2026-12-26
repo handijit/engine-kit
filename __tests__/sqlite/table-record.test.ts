@@ -1,12 +1,16 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import { uniqueKey } from "@handijitcom/data";
 import { openDatabase } from "@handijitcom/data/node";
 import { sortKeyTr } from "@handijitcom/tr";
+import type { RecordServiceQuery } from "../../lib/index";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   column,
   createEngineContext,
   defineSchema,
+  inClause,
   migrateModules,
   rangeClause,
   replaceChildren,
@@ -36,6 +40,7 @@ const SCHEMA = defineSchema("shop_", {
 });
 
 let data: EngineContext["data"];
+let file: { function: DatabaseSync["function"] };
 const service = (more: Partial<TableRecordSpec> = {}) =>
   tableRecord(data, {
     table: SCHEMA.table.client,
@@ -80,6 +85,7 @@ beforeEach(() => {
         version: 1,
         name: "shop",
         up: (raw) => {
+          file = raw as unknown as typeof file;
           migrateModules(raw, []);
           raw.exec(SCHEMA.sql);
         },
@@ -199,6 +205,126 @@ describe("tableRecord", () => {
     const plain = service();
     plain.remove({ id, version: 1 }, plain.get(id) as never);
     expect(plain.get(id)).toBeNull();
+  });
+});
+
+describe("a page of tableRecord", () => {
+  // A page longer than a thousand rows is read in one statement, a shorter one is found by its ids
+  // first: every short page has to be a part of the long one.
+  const LONG = 5_000;
+  const states = "CASE WHEN t.visits > 5 THEN 'often' ELSE 'seldom' END";
+  const computed = (more: Partial<TableRecordSpec> = {}) =>
+    service({
+      select: `t.name AS name, t.active AS active, t.visits, -- a comma, and AS remark
+        ${states} AS state, ', AS state' AS words, /* ( */ (SELECT COUNT(*) FROM shop_step s
+          WHERE s.client_id = t.id) AS "steps", max(t.visits, 3) + 1 AS "at least", (t.visits * 2)`,
+      filters: {
+        active: "t.active",
+        state: (value) => inClause(`(${states})`, value),
+        steps: (value) =>
+          rangeClause(
+            "(SELECT COUNT(*) FROM shop_step s WHERE s.client_id = t.id)",
+            value
+          ),
+        // By the column's own name: the count of a longer list does not know it.
+        named: (value) => inClause("state", value),
+      },
+      sorts: { state: "state", steps: "steps", visits: "t.visits" },
+      ...more,
+    });
+  const fill = (owner: ReturnType<typeof service>, count: number): void => {
+    for (let n = 0; n < count; n += 1) {
+      const client = add(owner, `N${String((n * 7) % 13)}`, n % 11, n % 3 > 0);
+      replaceChildren(
+        data,
+        SCHEMA.table.step,
+        { client_id: client },
+        ["kind"],
+        Array.from({ length: n % 4 }, (_, kind) => ({
+          kind: String(kind),
+          minutes: kind,
+        }))
+      );
+    }
+  };
+
+  test("should be the same part of the whole list by every filter, order and page", () => {
+    const owner = computed();
+    fill(owner, 60);
+    let pages = 0;
+    const asked: RecordServiceQuery["filters"][] = [
+      {},
+      { active: true },
+      { state: ["often"] },
+      { state: ["often", "seldom"], active: false },
+      { steps: { from: 2 } },
+      { state: ["never"] },
+    ];
+    for (const filters of asked)
+      for (const field of ["name", "state", "steps", "visits"])
+        for (const direction of ["asc", "desc"] as const)
+          for (const search of ["", "n1"]) {
+            const query = { search, filters, sort: { field, direction } };
+            const whole = owner.list({ ...query, offset: 0, limit: LONG });
+            for (const [offset, limit] of [
+              [0, 1],
+              [0, 7],
+              [5, 10],
+              [40, 100],
+              [500, 10],
+            ] as const) {
+              pages += 1;
+              expect(owner.list({ ...query, offset, limit })).toEqual({
+                ...whole,
+                rows: whole.rows.slice(offset, offset + limit),
+              });
+            }
+          }
+    expect(pages).toBe(480);
+    const named = { ...QUERY, filters: { named: ["often"] } };
+    const often = owner.list({ ...named, limit: LONG });
+    expect(often.rows.length).toBeGreaterThan(10);
+    expect(owner.list({ ...named, limit: 100 })).toEqual(often);
+  });
+
+  test("should work out a column for the rows it shows, and all of them only when it is asked by", () => {
+    const seen = vi.fn((value: unknown) => value as number);
+    file.function("seen", (value) => seen(value));
+    const owner = computed({
+      select: "t.name AS name, t.active AS active, seen(t.visits) AS costly",
+      sorts: { costly: "costly" },
+      filters: {},
+    });
+    fill(owner, 40);
+    seen.mockClear();
+    expect(owner.list({ ...QUERY, limit: 5 }).rows).toHaveLength(5);
+    expect(seen).toHaveBeenCalledTimes(5);
+    seen.mockClear();
+    owner.list({
+      ...QUERY,
+      limit: 5,
+      sort: { field: "costly", direction: "asc" },
+    });
+    expect(seen).toHaveBeenCalledTimes(45);
+  });
+
+  test("should repeat a row its join repeats, as in one reading", () => {
+    const owner = computed({
+      select: "t.name AS name, t.active AS active, s.kind AS kind",
+      joins: "JOIN shop_step s ON s.client_id = t.id",
+      name: "t.name_sort, s.kind",
+      filters: {},
+      sorts: {},
+    });
+    fill(owner, 12);
+    const whole = owner.list({ ...QUERY, limit: LONG });
+    expect(whole.rows).toHaveLength(18);
+    for (const limit of [1, 4, 18])
+      for (const offset of [0, 1, 5])
+        expect(owner.list({ ...QUERY, limit, offset })).toEqual({
+          ...whole,
+          rows: whole.rows.slice(offset, offset + limit),
+        });
   });
 });
 

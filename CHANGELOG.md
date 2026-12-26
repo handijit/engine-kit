@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.28.1] - 2026-12-27
+
+### Fixed
+
+- `tableRecord` and `tableView`: a page of a list is found first, and its columns are worked out for its own rows
+  alone. SQLite works out every column of every row found before it sorts them, so a column with a query of its own
+  made a long list slow by any order without an index. A column a filter or an order calls by its name is still worked
+  out for all, no record has to be written another way, and a page of more than 1,000 rows (an export's) is read as
+  before.
+
 ## [2.28.0] - 2026-12-24
 
 ### Added

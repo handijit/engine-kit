@@ -89,6 +89,46 @@ const directed = (order: string, direction: "ASC" | "DESC"): string => {
  */
 const PAGE_SIZE = 30_000;
 
+/**
+ * A page up to this long is found by its ids first, and its columns are worked out for its own rows
+ * alone: SQLite works out every column of every row found before it sorts them. A longer one (an
+ * export's) shows most of what is found, so finding it first only adds a read.
+ */
+const SHORT_PAGE = 1_000;
+
+/** The parts of a SELECT's columns: at its commas, those inside brackets and quotes not taken. */
+const columnsOf = (select: string): string[] => {
+  const columns: string[] = [];
+  let depth = 0;
+  let start = 0;
+  // A quote, a comment, a bracket or a comma; a quote or a comment is passed as a whole.
+  for (const { 0: found, index } of select.matchAll(
+    /'[^']*'|"[^"]*"|--[^\n]*|\/\*[\s\S]*?\*\/|[(),]/g
+  )) {
+    if (found === "(") depth += 1;
+    else if (found === ")") depth -= 1;
+    else if (found === "," && depth === 0) {
+      columns.push(select.slice(start, index));
+      start = index + 1;
+    }
+  }
+  return [...columns, select.slice(start)];
+};
+
+/**
+ * The columns of `select` that a WHERE or an ORDER BY calls by their own name (`state = ?`, where
+ * `t.state` is the table's): a page found by its ids has to work these out too. A column whose
+ * name is not read is taken for one of them.
+ */
+const namedIn = (select: string, sql: string): string[] =>
+  columnsOf(select).filter((column) => {
+    const [, name] = /(?:^|[\s.])"?(\w+)"?\s*$/.exec(column) ?? [];
+    return (
+      name === undefined ||
+      new RegExp(`(?<![\\w.])"?${name}(?!\\w)`, "i").test(sql)
+    );
+  });
+
 /** A record's list, card and import search over one table, for a record written elsewhere. */
 const tableView = (
   { db }: Pick<DataContext, "db">,
@@ -125,8 +165,7 @@ const tableView = (
     list: ({ search, filters: asked, sort, offset, limit, countLimit }) => {
       const direction = sort.direction === "desc" ? "DESC" : "ASC";
       const sorted = sorts[sort.field];
-      const page = readPage<RecordServiceRow>(db, {
-        select: columns(),
+      const query: Omit<Parameters<typeof readPage>[1], "select"> = {
         from,
         where: allOf([
           live,
@@ -145,7 +184,36 @@ const tableView = (
         offset,
         limit,
         ...(countLimit === undefined ? {} : { countLimit }),
-      });
+      };
+      const select = columns();
+      if (limit <= SHORT_PAGE) {
+        const found = readPage<{ page_id: string }>(db, {
+          ...query,
+          select: [
+            "t.id AS page_id",
+            ...namedIn(select, `${query.where.sql} ${query.orderBy}`),
+          ].join(", "),
+        });
+        const places = new Map(
+          found.rows.map(({ page_id: id }, at) => [id, at])
+        );
+        const shown =
+          places.size === 0
+            ? []
+            : (db
+                .prepare(
+                  `SELECT ${select} FROM ${from} WHERE t.id IN (SELECT value FROM json_each(?))`
+                )
+                .all(JSON.stringify([...places.keys()])) as RecordServiceRow[]);
+        // A join that repeats a row is not told apart by its ids: such a page is read as it is.
+        if (places.size === found.rows.length && places.size === shown.length) {
+          const rows: RecordServiceRow[] = [];
+          for (const raw of shown)
+            rows[places.get(raw.id) as number] = asRow(raw);
+          return { ...found, rows };
+        }
+      }
+      const page = readPage<RecordServiceRow>(db, { ...query, select });
       return { ...page, rows: page.rows.map(asRow) };
     },
     get: (id) => {

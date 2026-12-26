@@ -305,42 +305,46 @@ describe("removeRecord (2.24)", () => {
     expect(options.undo.clear).not.toHaveBeenCalled();
   });
 
-  test("cut at any write, the file is as it was", () => {
-    const subject = { type: "contact", id: "merve" } as const;
-    const cutAt = (at: number): { writes: number; whole: boolean } => {
-      const world = garage();
-      world.put("stock_movement", { id: "s1", source_id: "l1" });
-      const before = contents(world);
-      const { db } = world;
-      const prepare = db.prepare.bind(db);
-      let writes = 0;
-      const spy = vi.spyOn(db, "prepare").mockImplementation((sql) => {
-        const statement = prepare(sql);
-        if (/^\s*(?:INSERT|UPDATE|DELETE)/u.test(sql)) {
-          const run = statement.run.bind(statement);
-          statement.run = ((...values: string[]) => {
-            writes += 1;
-            if (writes === at) throw new Error("kesildi");
-            return run(...values);
-          }) as typeof statement.run;
-        }
-        return statement;
-      });
-      if (at > 0)
-        expect(() => remove(optionsOf(world), subject)).toThrow("kesildi");
-      else remove(optionsOf(world), subject);
-      spy.mockRestore();
-      return { writes, whole: contents(world) === before };
-    };
-    const { writes, whole } = cutAt(0);
-    expect(whole).toBe(false);
-    expect(writes).toBeGreaterThan(20);
-    for (let at = 1; at <= writes; at += 1)
-      expect(cutAt(at), `write ${String(at)}`).toEqual({
-        writes: at,
-        whole: true,
-      });
-  });
+  // Every write is cut in a file of its own: in four parts, each a test's time.
+  test.each([1, 2, 3, 4])(
+    "cut at any write, the file is as it was (%i of 4)",
+    (part) => {
+      const subject = { type: "contact", id: "merve" } as const;
+      const cutAt = (at: number): { writes: number; whole: boolean } => {
+        const world = garage();
+        world.put("stock_movement", { id: "s1", source_id: "l1" });
+        const before = contents(world);
+        const { db } = world;
+        const prepare = db.prepare.bind(db);
+        let writes = 0;
+        const spy = vi.spyOn(db, "prepare").mockImplementation((sql) => {
+          const statement = prepare(sql);
+          if (/^\s*(?:INSERT|UPDATE|DELETE)/u.test(sql)) {
+            const run = statement.run.bind(statement);
+            statement.run = ((...values: string[]) => {
+              writes += 1;
+              if (writes === at) throw new Error("kesildi");
+              return run(...values);
+            }) as typeof statement.run;
+          }
+          return statement;
+        });
+        if (at > 0)
+          expect(() => remove(optionsOf(world), subject)).toThrow("kesildi");
+        else remove(optionsOf(world), subject);
+        spy.mockRestore();
+        return { writes, whole: contents(world) === before };
+      };
+      const { writes, whole } = cutAt(0);
+      expect(whole).toBe(false);
+      expect(writes).toBeGreaterThan(20);
+      for (let at = part; at <= writes; at += 4)
+        expect(cutAt(at), `write ${String(at)}`).toEqual({
+          writes: at,
+          whole: true,
+        });
+    }
+  );
 
   test("a row left naming what went, and a ledger nobody takes out, stop it", () => {
     const world = garage();
