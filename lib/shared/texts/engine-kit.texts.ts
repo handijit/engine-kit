@@ -66,6 +66,10 @@ type EngineKitTexts = {
   importDuplicateKey: string;
   /** An import row whose choice updates a record that is not one of its candidates. */
   importNotCandidate: string;
+  /** The question of the import's rows that ask one thing: how many, and what is wrong with them. */
+  importAsks: (count: number, what: string) => string;
+  /** The same where only the first row's own question is known. */
+  importAsksFirst: (count: number, question: string) => string;
   /** An import undo step whose record someone changed after the import. */
   importChanged: string;
   /** The undo step of a save, a removal, a restore and a bulk action ("Ürün A kaydedildi"). */
@@ -153,6 +157,10 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
     "Bu anahtar dosyada birden çok satırda var. Satırlardan birini çıkarın.",
   importNotCandidate:
     "Seçilen kayıt bu satırın olası mükerrerleri arasında değil. Önizlemeyi yenileyip yeniden seçin.",
+  importAsks: (count: number, what: string): string =>
+    `${formatCount(count)} satırda ${what}. Yine de alınsın mı?`,
+  importAsksFirst: (count: number, question: string): string =>
+    `${formatCount(count)} satırda onay gerekiyor. İlkinde yazan: ${question}`,
   importChanged:
     "Kayıt içe aktarmadan sonra değiştirildiği için geri alınmadı.",
   undoSaved: (title: string): string => `${title} kaydedildi`,

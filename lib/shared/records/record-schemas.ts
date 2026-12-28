@@ -20,7 +20,7 @@ import { inputSchema } from "../ops/input-schema";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import { sortFields } from "./record-columns";
-import { checkRecordInput, isWritable } from "./record-values";
+import { checkRecordInput, isWordList, isWritable } from "./record-values";
 
 /** The most rows a page, a bulk action or a label print takes at once. */
 const MAX_BATCH = 1000;
@@ -331,7 +331,7 @@ const recordSchemas = <F extends FieldMap>(
   );
   const importRequest = inputSchema<RecordImportRequest>((value) => {
     if (!isObject(value)) return invalid();
-    const { fileName, rows, mapping, firstRow = 2, choices } = value;
+    const { fileName, rows, mapping, firstRow = 2, choices, accept } = value;
     if (typeof fileName !== "string" || fileName.trim() === "")
       return invalid("fileName");
     if (
@@ -354,6 +354,7 @@ const recordSchemas = <F extends FieldMap>(
     if (!isWhole(firstRow, 1)) return invalid("firstRow");
     if (choices !== undefined && !areChoices(choices))
       return invalid("choices");
+    if (accept !== undefined && !isWordList(accept)) return invalid("accept");
     return {
       value: {
         fileName,
@@ -363,6 +364,7 @@ const recordSchemas = <F extends FieldMap>(
         ...(choices === undefined
           ? {}
           : { choices: choices as RecordImportChoice[] }),
+        ...(accept === undefined ? {} : { accept }),
       },
     };
   });

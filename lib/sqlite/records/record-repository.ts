@@ -39,6 +39,7 @@ import type {
   EngineKitTexts,
   FieldDef,
   FieldMap,
+  RecordAsks,
   RecordBulkReport,
   RecordColumn,
   RecordDefinition,
@@ -78,9 +79,10 @@ type RecordRepositoryOptions = {
   text?: (ref: TextRef) => string;
   /**
    * 2.29: a hook of the record's `saved` event may refuse with a question (`details.accept`) and
-   * reads the event's `accept`. Without it a save that carries a yes is refused.
+   * reads the event's `accept`. Without it a save that carries a yes is refused. 2.33: words
+   * instead of `true`, as `RecordService.asks` takes them.
    */
-  asks?: boolean;
+  asks?: RecordAsks;
   /** The company's time zone, for an exported instant. Default Europe/Istanbul. */
   timeZone?: string;
   /**
@@ -755,14 +757,15 @@ const createRecordRepository = <
           )
           .all() as Record<string, unknown>[]
       ).map((raw) => toRow(raw) as RowOf),
-    insert: (values) => {
+    ...(options.asks === undefined ? {} : { asks: options.asks }),
+    insert: (values, said) => {
       const row = insert(values);
-      emit("saved", row);
+      emit("saved", row, said);
       return row as RowOf;
     },
-    update: (previous, version, values) => {
+    update: (previous, version, values, said) => {
       const row = update(previous as RowOf<F>, version, values);
-      emit("saved", row);
+      emit("saved", row, said);
       return row as RowOf;
     },
   });

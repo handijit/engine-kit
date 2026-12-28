@@ -12,6 +12,7 @@ import {
 import type {
   EngineKitTexts,
   FieldDef,
+  RecordAsks,
   RecordColumn,
   RecordDefinition,
   RecordImportCore,
@@ -39,6 +40,9 @@ type RecordImportStep = {
 /** How many records a duplicate hint names for one field of a row at most. */
 const MAX_CANDIDATES = 50;
 
+/** The questions of a row answered with yes. */
+type Said = { readonly accept?: readonly string[] };
+
 /** What the import needs of its repository. */
 type RecordImportOptions = {
   context: Pick<EngineContext, "db" | "data" | "transaction">;
@@ -53,11 +57,13 @@ type RecordImportOptions = {
   get: (id: string) => RowOf;
   /** Every live record. */
   all: () => Iterable<RowOf>;
-  insert: (values: Readonly<Record<string, StoredValue>>) => RowOf;
+  asks?: RecordAsks;
+  insert: (values: Readonly<Record<string, StoredValue>>, said: Said) => RowOf;
   update: (
     previous: RowOf,
     version: number,
-    values: Readonly<Record<string, StoredValue>>
+    values: Readonly<Record<string, StoredValue>>,
+    said: Said
   ) => RowOf;
 };
 
@@ -79,6 +85,7 @@ const createRecordImport = ({
   batches,
   get,
   all,
+  asks,
   insert,
   update,
 }: RecordImportOptions): RecordImportCore => {
@@ -164,15 +171,17 @@ const createRecordImport = ({
       get,
       all,
     },
-    write: (rowNumber, previous, values) => {
+    ...(asks === undefined ? {} : { asks }),
+    write: (rowNumber, previous, values, accept) => {
+      const said: Said = accept === undefined ? {} : { accept };
       const before =
         previous === null
           ? null
           : (store.get(previous.id) as Record<string, unknown>);
       const written =
         previous === null
-          ? insert(values)
-          : update(previous as RowOf, previous.version, values);
+          ? insert(values, said)
+          : update(previous as RowOf, previous.version, values, said);
       if (before === null)
         return {
           id: written.id,

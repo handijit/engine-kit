@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.33.0] - 2026-12-28
+
+### Added
+
+- An import asks what a save asks. A row its record's owner refuses with a question (`details.accept`, a service or a
+  repository with `asks`) is no error any more: the report counts it among the created or updated rows, names its
+  question on the row (`asks`) and tells each question once with its number of rows (`askCount`, `asks`:
+  `{ accept, count, message }`). `accept` in the import request answers them, and only a row that asks is written with
+  its yes; a row that is wrong is refused as before. A commit with a question left is refused (`INVALID`,
+  `details.accept`, the question its message) and writes nothing.
+- `asks` takes words instead of `true`: `{ insufficient_balance: "kasada yeterli para yok" }` is asked as "12 satırda
+  kasada yeterli para yok. Yine de alınsın mı?". Without words the question of the first row is shown.
+
 ## [2.32.0] - 2026-12-28
 
 ### Added

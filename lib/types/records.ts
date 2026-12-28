@@ -522,6 +522,21 @@ type RecordImportRequest = {
    * row, or (2.15) `skip` for one that would update a record. A row without a choice is written.
    */
   readonly choices?: readonly RecordImportChoice[];
+  /**
+   * 2.33: the questions answered with yes (a report's `asks`), for the rows that ask them alone;
+   * never kept.
+   */
+  readonly accept?: readonly string[];
+};
+
+/** 2.33: a question some rows of a file ask before they are written (`details.accept`). */
+type RecordImportAsk = {
+  /** The word the request's `accept` answers it with. */
+  readonly accept: string;
+  /** How many rows ask it. */
+  readonly count: number;
+  /** The one question for all of them, as the user reads it. */
+  readonly message: string;
 };
 
 /**
@@ -570,6 +585,8 @@ type RecordImportRow = {
   readonly isLikelySame?: true;
   /** 2.15: an update that changes nothing: the record already says what the file does. */
   readonly isUnchanged?: true;
+  /** 2.33: the questions it is written by a yes to; one already answered is not among them. */
+  readonly asks?: readonly Pick<RecordImportAsk, "accept" | "message">[];
 };
 
 /** A dry run's or a commit's report: the counts and every row. */
@@ -580,6 +597,12 @@ type RecordImportReport = {
   readonly warningCount: number;
   /** The rows left out by their choice (given with a duplicate hint, or when there are any). */
   readonly skipCount?: number;
+  /**
+   * 2.33: the rows a yes is still needed for, and each question once. They are no errors and count
+   * among the created and the updated; a commit is refused until each is answered.
+   */
+  readonly askCount?: number;
+  readonly asks?: readonly RecordImportAsk[];
   readonly rows: readonly RecordImportRow[];
 };
 
@@ -688,6 +711,7 @@ export type {
   RecordClient,
   RecordDefinition,
   RecordExportTable,
+  RecordImportAsk,
   RecordImportCandidate,
   RecordImportRepeat,
   RecordImportChoice,

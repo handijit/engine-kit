@@ -314,6 +314,15 @@ const emptyValue = ({ kind }: FieldDef): StoredValue =>
       ? []
       : null;
 
+/**
+ * Whether saving a record may be asked back (`details.accept`), and what is wrong with many rows of
+ * an import that ask it, by its word: "kasada yeterli para yok" is asked as "12 satırda kasada
+ * yeterli para yok. Yine de alınsın mı?".
+ */
+type RecordAsks = boolean | Readonly<Record<string, string>>;
+const asksBack = (asks: RecordAsks | undefined): boolean =>
+  asks !== undefined && asks !== false;
+
 /** Whether a value is a list of words: what `accept` holds. */
 const isWordList = (value: unknown): value is readonly string[] =>
   Array.isArray(value) &&
@@ -325,10 +334,10 @@ const isWordList = (value: unknown): value is readonly string[] =>
  */
 const refuseUnreadAnswers = (
   { accept }: Pick<CheckedInput, "accept">,
-  isRead: boolean | undefined,
+  asks: RecordAsks | undefined,
   sentences: EngineKitTexts
 ): void => {
-  if (accept !== undefined && isRead !== true)
+  if (accept !== undefined && !asksBack(asks))
     throw new EngineError(sentences.acceptUnread, "INVALID", {
       fields: [{ field: "accept", message: sentences.acceptUnread }],
     });
@@ -492,15 +501,18 @@ export type {
   CheckedInput,
   CheckInputOptions,
   ColumnValue,
+  RecordAsks,
   StoredValue,
   ValueResult,
 };
 export {
+  asksBack,
   checkDefault,
   checkRecordInput,
   columnValues,
   fieldDigits,
   isFieldVisible,
+  isWordList,
   isWritable,
   normalizeValue,
   refuseUnreadAnswers,

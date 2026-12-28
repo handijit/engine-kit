@@ -30,7 +30,7 @@ import {
 } from "./record-import-core";
 import type { RefFieldDef } from "./record-import-core";
 import { checkRecordInput, refuseUnreadAnswers } from "./record-values";
-import type { StoredValue } from "./record-values";
+import type { RecordAsks, StoredValue } from "./record-values";
 
 /** A row as a service answers it: its id and version, its fields and whatever else it keeps. */
 type RecordServiceRow = Readonly<Record<string, unknown>> & {
@@ -101,8 +101,10 @@ type RecordService = {
   /**
    * 2.29: `save` may refuse with a question (`details.accept`, its sentence the question) and
    * reads `save.accept`. Without it a save that carries a yes is refused, never written without it.
+   * 2.33: words instead of `true` (`{ insufficient_balance: "kasada yeterli para yok" }`) are what
+   * an import says of all the rows that ask it.
    */
-  readonly asks?: boolean;
+  readonly asks?: RecordAsks;
   /** Adds (`id` null) or changes the record; answers its id. `previous`: the stored record. */
   readonly save: (
     save: RecordServiceSave,
@@ -479,13 +481,14 @@ const serviceRecordOps = <F extends FieldMap>(
             const [found] = own(key, value);
             return found === undefined ? null : service.get(found);
           },
+          ...(service.asks === undefined ? {} : { asks: service.asks }),
           duplicates: {
             find: own,
             get: (id) => service.get(id),
             known: (field, value) => service.find?.(field, value),
             all: everyRow,
           },
-          write: (row, previous, values) => {
+          write: (row, previous, values, accept) => {
             // Read whole: a list's row may leave out a field the undo has to put back.
             const before = previous === null ? null : required(previous.id);
             const id = written(
@@ -493,6 +496,7 @@ const serviceRecordOps = <F extends FieldMap>(
                 id: before?.id ?? null,
                 version: before?.version ?? null,
                 values,
+                ...(accept === undefined ? {} : { accept }),
               },
               before
             );

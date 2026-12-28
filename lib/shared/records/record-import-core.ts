@@ -2,17 +2,20 @@ import { createImportPipeline, isServiceError } from "@handijitcom/data";
 import type {
   FieldIssue,
   ImportBatchStore,
+  ServiceError,
   UndoOutcome,
   WireCell,
 } from "@handijitcom/data";
 
 import { EngineError } from "../errors/engine-error";
+import { own } from "../helpers/own.helper";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import type {
   FieldDef,
   RecordDefinition,
   RecordExportTable,
+  RecordImportAsk,
   RecordImportCommit,
   RecordImportReport,
   RecordImportRequest,
@@ -27,8 +30,8 @@ import { importFold } from "./import-fold";
 import { createImportLikeness } from "./import-likeness";
 import type { ComparedRecord, RowLikeness } from "./import-likeness";
 import { recordSchemas } from "./record-schemas";
-import { checkRecordInput } from "./record-values";
-import type { StoredValue } from "./record-values";
+import { asksBack, checkRecordInput } from "./record-values";
+import type { RecordAsks, StoredValue } from "./record-values";
 
 /**
  * A live record as an import reads it: its id and version. The record's own values beside them tell
@@ -63,8 +66,15 @@ type RecordImportCoreOptions<Step extends { readonly id: number }> = {
   write: (
     row: number,
     previous: ImportedRow | null,
-    values: Readonly<Record<string, StoredValue>>
+    values: Readonly<Record<string, StoredValue>>,
+    /** The questions this row asked, each with a yes; absent for a row that asked none. */
+    accept?: readonly string[]
   ) => { readonly id: string; readonly step: Step | null };
+  /**
+   * 2.33: `write` may refuse with a question (`details.accept`) and reads its `accept`: such a row
+   * is asked about, not refused. Without it a question is an error like any other.
+   */
+  asks?: RecordAsks;
   /** Takes one step back. */
   takeBack: (step: Step) => UndoOutcome;
   /**
@@ -97,6 +107,13 @@ type RecordImportCore = {
   readonly commit: (request: unknown) => RecordImportCommit;
   readonly undo: (batchId: number) => RecordImportUndo;
 };
+
+/** What a file still asks when it is to be written: nothing of it is, until it is answered. */
+class Unanswered extends Error {
+  constructor(readonly report: RecordImportReport) {
+    super("an import's questions are not answered");
+  }
+}
 
 /** The import's request as the pipeline names it: its kind and file. */
 type PipelineRequest = RecordImportRequest & {
@@ -131,6 +148,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
   onRun,
   existing,
   write,
+  asks,
   takeBack,
   duplicates,
 }: RecordImportCoreOptions<Step>): RecordImportCore => {
@@ -166,6 +184,36 @@ const recordImportCore = <Step extends { readonly id: number }>({
         })),
       });
     return { ...result.value, kind: `record:${record.id}` };
+  };
+
+  /** Each question of the rows once, by the number of rows that ask it. */
+  const asksOf = (
+    report: readonly RecordImportRow[]
+  ): Pick<RecordImportReport, "askCount" | "asks"> => {
+    const found = new Map<string, { count: number; first: string }>();
+    for (const row of report)
+      for (const { accept, message } of row.asks ?? []) {
+        const known = found.get(accept) ?? { count: 0, first: message };
+        found.set(accept, { ...known, count: known.count + 1 });
+      }
+    if (found.size === 0) return {};
+    const words = typeof asks === "object" ? asks : {};
+    return {
+      askCount: report.filter((row) => row.asks !== undefined).length,
+      asks: [...found].map(([accept, { count, first }]) => {
+        const what = own(words, accept);
+        return {
+          accept,
+          count,
+          message:
+            what !== undefined
+              ? sentences.importAsks(count, what)
+              : count === 1
+                ? first
+                : sentences.importAsksFirst(count, first),
+        };
+      }),
+    };
   };
 
   const process = (
@@ -205,6 +253,12 @@ const recordImportCore = <Step extends { readonly id: number }>({
       (request.choices ?? []).map((choice) => [choice.row, choice])
     );
     const added = new Set<string>();
+    const answered = new Set(request.accept);
+    /** What a refusal asks, when `write` reads the answer; null: it is an error. */
+    const questionOf = (error: ServiceError): string | null => {
+      const { accept } = error.details;
+      return asksBack(asks) && typeof accept === "string" ? accept : null;
+    };
     let skipCount = 0;
     /** The row each key was first met on. */
     const seenKeys = new Map<string, number>();
@@ -288,6 +342,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
       let id: string | null = previous?.id ?? null;
       let like: RowLikeness | null = null;
       let isUnchanged = false;
+      let asked: { accept: string; message: string }[] = [];
       if (issues.length === 0) {
         const input =
           previous === null
@@ -326,21 +381,41 @@ const recordImportCore = <Step extends { readonly id: number }>({
         }
         issues.push(...check.issues);
         if (issues.length === 0) {
-          try {
-            const written = transaction(() =>
-              write(rowNumber, previous, check.values)
-            );
-            id = written.id;
-            if (previous === null) added.add(id);
-            if (written.step !== null) steps.push(written.step);
-            else isUnchanged = true;
-          } catch (error) {
-            if (!isServiceError(error)) throw error;
-            issues.push(
-              ...(error.fields.length > 0
-                ? error.fields.map(({ field, message }) => ({ field, message }))
-                : [{ field: "", message: error.message }])
-            );
+          // Written as if each question had its yes, so the rows after it are read as they will be;
+          // what is not answered yet is told, and stops the commit.
+          const yes: string[] = [];
+          for (let isWaiting = true; isWaiting;) {
+            isWaiting = false;
+            try {
+              const written = transaction(() =>
+                yes.length === 0
+                  ? write(rowNumber, previous, check.values)
+                  : write(rowNumber, previous, check.values, [...yes])
+              );
+              id = written.id;
+              if (previous === null) added.add(id);
+              if (written.step !== null) steps.push(written.step);
+              else isUnchanged = true;
+            } catch (error) {
+              if (!isServiceError(error)) throw error;
+              const question = questionOf(error);
+              if (question !== null && !yes.includes(question)) {
+                yes.push(question);
+                if (!answered.has(question))
+                  asked.push({ accept: question, message: error.message });
+                isWaiting = true;
+              } else {
+                asked = [];
+                issues.push(
+                  ...(error.fields.length > 0
+                    ? error.fields.map(({ field, message }) => ({
+                        field,
+                        message,
+                      }))
+                    : [{ field: "", message: error.message }])
+                );
+              }
+            }
           }
         }
       }
@@ -361,6 +436,7 @@ const recordImportCore = <Step extends { readonly id: number }>({
           : { repeats: like.repeats }),
         ...(like?.isLikelySame === true ? { isLikelySame: true } : {}),
         ...(isUnchanged ? { isUnchanged: true } : {}),
+        ...(asked.length > 0 ? { asks: asked } : {}),
       };
     };
     const countOf = (action: RecordImportRow["action"]): number =>
@@ -381,8 +457,10 @@ const recordImportCore = <Step extends { readonly id: number }>({
       errorCount: countOf("error"),
       warningCount: report.reduce((sum, row) => sum + row.warnings.length, 0),
       ...(hints === undefined && skipCount === 0 ? {} : { skipCount }),
+      ...asksOf(report),
       rows: report,
     };
+    if (apply && result.asks !== undefined) throw new Unanswered(result);
     return { report: result, undo: steps };
   };
 
@@ -416,7 +494,23 @@ const recordImportCore = <Step extends { readonly id: number }>({
 
   const commit = (request: unknown): RecordImportCommit => {
     const valid = checked(request);
-    const result = pipeline.commit(valid, valid.rows);
+    let result: ReturnType<typeof pipeline.commit>;
+    try {
+      result = pipeline.commit(valid, valid.rows);
+    } catch (error) {
+      if (!(error instanceof Unanswered)) throw error;
+      const { report } = error;
+      const [ask] = report.asks as readonly [RecordImportAsk];
+      return {
+        ok: false,
+        code: "INVALID",
+        message: ask.message,
+        fields: [],
+        // One question at a time, as every save asks; the report has them all.
+        details: { accept: ask.accept },
+        report,
+      };
+    }
     if (result.ok) return result;
     return {
       ok: false,
