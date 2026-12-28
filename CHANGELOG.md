@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.29.0] - 2026-12-28
+
 ### Added
 
 - A record's `save` channel takes `accept: string[]` beside the fields: the questions of earlier refusals
