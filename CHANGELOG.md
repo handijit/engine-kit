@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.28.2] - 2026-12-28
+
 ### Fixed
 
 - An imported number written with a dot for its decimals ("1500.50") was read a hundred times too large: every dot was
