@@ -148,10 +148,17 @@ import {
   inClause,
   rangeClause,
   readPage,
+  readTotals,
   searchClause,
   searchOver,
 } from "./sqlite/read";
 import type { Clause } from "./sqlite/read";
+import { columnReader, withColumns, workText } from "./sqlite/list-columns";
+import type {
+  ListColumnReader,
+  ListColumnRow,
+  ListColumns,
+} from "./sqlite/list-columns";
 import { replaceChildren, tableRecord, tableView } from "./sqlite/table-record";
 import type {
   TableChange,
@@ -164,6 +171,7 @@ import { fieldOf, textOf } from "./sqlite/values";
 export {
   allOf,
   column,
+  columnReader,
   defineSchema,
   defineTables,
   defineSectorSchema,
@@ -180,6 +188,7 @@ export {
   operationTable,
   rangeClause,
   readPage,
+  readTotals,
   replaceChildren,
   readRemoval,
   removeRecord,
@@ -194,6 +203,8 @@ export {
   tableView,
   textOf,
   transferOps,
+  withColumns,
+  workText,
   companyLogoUrl,
   createEngineContext,
   createEngineDataHost,
@@ -210,6 +221,9 @@ export {
   setAsideTables,
 };
 export type {
+  ListColumnReader,
+  ListColumnRow,
+  ListColumns,
   EngineSchema,
   SchemaColumn,
   SchemaTable,

@@ -12,6 +12,7 @@ import type {
   FilterValue,
   RecordDefinition,
   RecordSort,
+  RecordTotals,
   RecordVersion,
   TextRef,
   RowOf,
@@ -74,6 +75,13 @@ type RecordService = {
     /** 2.14: the count stopped at `countLimit`: there are more than `total`. */
     readonly isTotalCapped?: boolean;
   };
+  /**
+   * 2.32: the count and the sums of the definition's `list.totals` over every record the query
+   * finds, in one read; needed by a definition with them.
+   */
+  readonly totals?: (
+    query: Pick<RecordServiceQuery, "filters" | "search">
+  ) => RecordTotals;
   /**
    * 2.23: the most rows `list` gives at once; an export reads that many at a time. Default 500.
    */
@@ -189,6 +197,7 @@ type ServiceRecordOpsOptions = {
 /** The actions a service's record serves. */
 const SERVED: ReadonlySet<RecordAction> = new Set<RecordAction>([
   "list",
+  "totals",
   "get",
   "save",
   "remove",
@@ -199,9 +208,10 @@ const SERVED: ReadonlySet<RecordAction> = new Set<RecordAction>([
   "import-undo",
 ]);
 
-/** The actions that throw a refusal instead of answering it (a list, an export, a dry run). */
+/** The actions that throw a refusal instead of answering it (a list, its totals, an export, a dry run). */
 const THROWING: ReadonlySet<RecordAction> = new Set<RecordAction>([
   "list",
+  "totals",
   "export",
   "import-preview",
   "import-undo",
@@ -271,9 +281,15 @@ const serviceRecordOps = <F extends FieldMap>(
   for (const [action, channel] of Object.entries(names)) {
     if (!SERVED.has(action as RecordAction))
       throw new TypeError(
-        `serviceRecordOps: "${record.id}" declares "${channel}"; a service's record serves list, get, save, remove, restore, export and the import only`
+        `serviceRecordOps: "${record.id}" declares "${channel}"; a service's record serves list, totals, get, save, remove, restore, export and the import only`
       );
   }
+  const { totals } = service;
+  const summed = record.list.totals ?? [];
+  if (names.totals !== undefined && totals === undefined)
+    throw new TypeError(
+      `serviceRecordOps: "${record.id}" declares \`list.totals\`; its service needs \`totals\``
+    );
   if (names["import-preview"] !== undefined && transaction === undefined)
     throw new TypeError(
       `serviceRecordOps: "${record.id}" declares an import; it needs \`transaction\``
@@ -286,7 +302,12 @@ const serviceRecordOps = <F extends FieldMap>(
     const title = Object.hasOwn(values, record.title)
       ? values[record.title]
       : null;
-    return title === null || title === undefined ? one : String(title);
+    if (title === null || title === undefined) return one;
+    const field = record.fields[record.title];
+    // A record named by the one it refers to is called by that one's name.
+    return field?.kind === "ref"
+      ? (refTexts(field, [String(title)]).get(String(title)) ?? one)
+      : String(title);
   };
   const required = (id: string): RecordServiceRow => {
     const row = service.get(id);
@@ -578,6 +599,21 @@ const serviceRecordOps = <F extends FieldMap>(
         ...(isCapped ? { isTotalCapped: true } : {}),
       };
     },
+    ...(names.totals === undefined || totals === undefined
+      ? {}
+      : {
+          [names.totals]: (query: CheckedQuery): RecordTotals =>
+            // The bin lists nothing, so it comes to nothing.
+            query.deleted === "only"
+              ? {
+                  count: 0,
+                  sums: Object.fromEntries(summed.map((field) => [field, 0])),
+                }
+              : totals({
+                  search: query.search.trim(),
+                  filters: query.filters,
+                }),
+        }),
     [names.get as string]: (id: string) => ({ ok: true, row: required(id) }),
     [names.save as string]: (input: unknown) => {
       // The channel's schema refused a wrong input already; this reads its values again.

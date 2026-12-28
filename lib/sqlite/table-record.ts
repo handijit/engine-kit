@@ -5,10 +5,11 @@ import type { DataContext } from "@handijitcom/data/sqlite";
 import type {
   FilterValue,
   RecordService,
+  RecordServiceQuery,
   RecordServiceRow,
 } from "@handijitcom/engine-kit";
 
-import { allOf, flagClause, readPage, searchClause } from "./read";
+import { allOf, flagClause, readPage, readTotals, searchClause } from "./read";
 import type { Clause } from "./read";
 import { fieldOf } from "./values";
 
@@ -32,6 +33,8 @@ type TableViewSpec = {
   /** The fields read beside the row (its child rows). */
   readonly read?: (row: RecordServiceRow) => Readonly<Record<string, unknown>>;
   readonly sorts?: Readonly<Record<string, string>>;
+  /** 2.32: the numbers of the definition's `list.totals`, each as SQL over the row. */
+  readonly totals?: Readonly<Record<string, string>>;
   readonly filters?: TableFilters;
   /** The folded search column. Default `t.search`. */
   readonly search?: string;
@@ -62,7 +65,8 @@ type TableRecordSpec = TableViewSpec & {
 
 type TableView = Required<
   Pick<RecordService, "find" | "get" | "list" | "pageSize">
->;
+> &
+  Pick<RecordService, "totals">;
 
 /**
  * An order with the direction asked for on its first term, a comma inside brackets not taken for
@@ -140,6 +144,7 @@ const tableView = (
     booleans = [],
     read = () => ({}),
     sorts = {},
+    totals,
     filters = {},
     name = "t.name_sort",
     search: searched = "t.search",
@@ -160,23 +165,36 @@ const tableView = (
     };
     return { ...row, ...read(row) };
   };
+  const found = ({
+    filters: asked,
+    search,
+  }: Pick<RecordServiceQuery, "filters" | "search">): Clause =>
+    allOf([
+      live,
+      searchClause(searched, search),
+      ...Object.entries(asked).map(([id, value]) => {
+        const filter = filters[id] as TableFilters[string];
+        return typeof filter === "string"
+          ? flagClause(filter, value)
+          : filter(value);
+      }),
+    ]);
   return {
+    ...(totals === undefined
+      ? {}
+      : {
+          totals: (query) => {
+            const { params, sql } = found(query);
+            return readTotals(db, `${from} WHERE ${sql}`, params, totals);
+          },
+        }),
     pageSize: PAGE_SIZE,
     list: ({ search, filters: asked, sort, offset, limit, countLimit }) => {
       const direction = sort.direction === "desc" ? "DESC" : "ASC";
       const sorted = sorts[sort.field];
       const query: Omit<Parameters<typeof readPage>[1], "select"> = {
         from,
-        where: allOf([
-          live,
-          searchClause(searched, search),
-          ...Object.entries(asked).map(([id, value]) => {
-            const filter = filters[id] as TableFilters[string];
-            return typeof filter === "string"
-              ? flagClause(filter, value)
-              : filter(value);
-          }),
-        ]),
+        where: found({ search, filters: asked }),
         orderBy:
           sorted === undefined
             ? `${directed(name, direction)}, t.id`
@@ -187,7 +205,7 @@ const tableView = (
       };
       const select = columns();
       if (limit <= SHORT_PAGE) {
-        const found = readPage<{ page_id: string }>(db, {
+        const page = readPage<{ page_id: string }>(db, {
           ...query,
           select: [
             "t.id AS page_id",
@@ -195,7 +213,7 @@ const tableView = (
           ].join(", "),
         });
         const places = new Map(
-          found.rows.map(({ page_id: id }, at) => [id, at])
+          page.rows.map(({ page_id: id }, at) => [id, at])
         );
         const shown =
           places.size === 0
@@ -206,11 +224,11 @@ const tableView = (
                 )
                 .all(JSON.stringify([...places.keys()])) as RecordServiceRow[]);
         // A join that repeats a row is not told apart by its ids: such a page is read as it is.
-        if (places.size === found.rows.length && places.size === shown.length) {
+        if (places.size === page.rows.length && places.size === shown.length) {
           const rows: RecordServiceRow[] = [];
           for (const raw of shown)
             rows[places.get(raw.id) as number] = asRow(raw);
-          return { ...found, rows };
+          return { ...page, rows };
         }
       }
       const page = readPage<RecordServiceRow>(db, { ...query, select });
@@ -250,7 +268,8 @@ const tableRecord = (
     removed = () => undefined,
     ...view
   }: TableRecordSpec
-): Required<Omit<RecordService, "asks" | "undoInsert">> => {
+): Required<Omit<RecordService, "asks" | "totals" | "undoInsert">> &
+  Pick<RecordService, "totals"> => {
   const store = createStore(data, view.table);
   const seen = tableView(data, view);
   return {

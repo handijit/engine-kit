@@ -11,10 +11,11 @@ import { isWritable } from "./record-values";
 
 /**
  * The actions of a record's channels: the list and the detail, a save, a removal and a restore
- * always; the bulk actions, the export, the import and the print as the definition declares.
+ * always; the totals, the bulk actions, the export, the import and the print as the definition declares.
  */
 type RecordAction =
   | "list"
+  | "totals"
   | "get"
   | "save"
   | "remove"
@@ -49,6 +50,7 @@ type RecordRequirement = {
 
 const ACTIONS: readonly RecordAction[] = [
   "list",
+  "totals",
   "get",
   "save",
   "remove",
@@ -65,6 +67,8 @@ const ACTIONS: readonly RecordAction[] = [
 /** Whether a definition declares an action. */
 const hasAction = (definition: RecordDefinition, action: RecordAction) => {
   switch (action) {
+    case "totals":
+      return (definition.list.totals ?? []).length > 0;
     case "bulk-update":
       return (definition.bulk?.update ?? []).length > 0;
     case "bulk-remove":
@@ -106,6 +110,7 @@ const recordChannels = (
   const schemas = recordSchemas(definition, texts);
   const inputs: Record<RecordAction, StandardSchema> = {
     list: schemas.query,
+    totals: schemas.query,
     get: schemas.id,
     save: schemas.input,
     remove: schemas.version,
@@ -132,7 +137,7 @@ const recordChannels = (
 
 /**
  * Each channel's requirement for `@handijitcom/access`'s `defineChannelRules`: reading (the list,
- * the detail, the export, the print) needs the record's `read` permission; writing (a save, a
+ * its totals, the detail, the export, the print) needs the record's `read` permission; writing (a save, a
  * bulk update, the import) its `write`; a removal, a restore and a bulk removal its `remove`
  * (default `write`). A record without permissions needs a signed-in user only.
  */
@@ -146,7 +151,7 @@ const recordChannelRules = (
     permissions === undefined ? [] : [permissions.remove ?? permissions.write];
   const rules: Record<string, RecordRequirement> = {};
   for (const [action, name] of Object.entries(recordChannelNames(definition))) {
-    rules[name] = ["list", "get", "export", "print"].includes(action)
+    rules[name] = ["list", "totals", "get", "export", "print"].includes(action)
       ? Object.freeze({ access: "read", permissions: read })
       : ["remove", "restore", "bulk-remove"].includes(action)
         ? Object.freeze({ access: "write", permissions: remove })

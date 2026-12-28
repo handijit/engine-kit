@@ -54,6 +54,7 @@ const recordOps = <F extends FieldMap>(
   const { definition } = repository;
   const work: Record<RecordAction, (input: unknown) => unknown> = {
     list: (input) => repository.list(input as RecordQuery),
+    totals: (input) => repository.totals(input as RecordQuery),
     get: (input) => ({ ok: true, row: repository.get(input as string) }),
     save: (input) => ({ ok: true, row: repository.save(input) }),
     remove: (input) => ({

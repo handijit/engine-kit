@@ -6,6 +6,27 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.32.0] - 2026-12-28
+
+### Added
+
+- `withColumns(record, { columns, read, of?, sorted? })`: the columns a list has beside its record (what was done, the
+  amount, what is left to pay), read once for the page that is drawn, in the list, the card and every page of an export.
+  `columnReader(data, sql, shown?)` is such a read over one query whose `?1` is the page's ids; `workText` writes "Kesim,
+  Fön, Boya +2". A column nothing is found for is null. Asking the list to order by an added column is a `TypeError`:
+  give it `sortable: false`, or order by it over every row in the record's own list (`sorts`) and name it in `sorted`.
+- `list.totals` of a definition: the number fields added up over every record a search and filters find, for the line
+  under the list ("40 iş · 142.300,00 TL · kalan 21.480,00 TL"). The record then has the channel `<channel>:totals`,
+  which takes the list's query and answers `{ count, sums }` from one read. `tableView` and `tableRecord` take each sum
+  as SQL (`totals: { left: "t.charged - t.paid" }`), another service gives `RecordService.totals`, and
+  `createRecordRepository` adds up its own columns. `readTotals` is the read alone. A record without it has no new channel.
+
+### Fixed
+
+- The undo step of a record whose title is a reference is named after the record it refers to ("Ayşe Kaya kaydedildi"),
+  in `createRecordRepository` and `serviceRecordOps`. It showed the id. One that cannot be named is called by the
+  record's own word.
+
 ## [2.31.0] - 2026-12-28
 
 ### Fixed

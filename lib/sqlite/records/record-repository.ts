@@ -49,6 +49,7 @@ import type {
   RecordPage,
   RecordPrintModel,
   RecordPrintRequest,
+  RecordTotals,
   RecordVersion,
   RefFieldDef,
   RowOf,
@@ -57,7 +58,7 @@ import type {
 } from "@handijitcom/engine-kit";
 
 import type { EngineContext } from "../engine-context";
-import { countRows } from "../read";
+import { countRows, readTotals } from "../read";
 import { createRecordImport } from "./record-import";
 import type { RecordImportStep } from "./record-import";
 import { filterSql, pageSql } from "./record-query";
@@ -98,6 +99,8 @@ type RecordRepository<F extends FieldMap = FieldMap> = {
   readonly store: Store;
   /** A page of live records (or of the bin) found, filtered and ordered. */
   readonly list: (query?: unknown) => RecordPage<RowOf<F>>;
+  /** The count and the sums of `list.totals` over every record the query finds. */
+  readonly totals: (query?: unknown) => RecordTotals;
   /** The record; `NOT_FOUND` when there is none (or it is in the bin, unless `deleted`). */
   readonly get: (id: string, options?: { deleted?: boolean }) => RowOf<F>;
   /** Adds a record (no id) or changes one under its version. */
@@ -226,8 +229,12 @@ const createRecordRepository = <
 
   const titleOf = (values: Readonly<Record<string, StoredValue>>): string => {
     const title = ownValue(values, record.title);
-    return title === null || title === undefined
-      ? show({ term: record.terms.one })
+    const one = (): string => show({ term: record.terms.one });
+    if (title === null || title === undefined) return one();
+    const field = fields[record.title];
+    // A record named by the one it refers to is called by that one's name.
+    return field?.kind === "ref"
+      ? (refTexts(field, [String(title)]).get(String(title)) ?? one())
       : String(title);
   };
 
@@ -629,6 +636,22 @@ const createRecordRepository = <
     };
   };
 
+  const totals = (query?: unknown): RecordTotals => {
+    const checked = checkedQuery(query);
+    const { where, params } = filterSql(record, checked);
+    return readTotals(
+      context.db,
+      `${tableName} WHERE deleted_at IS ${checked.deleted === "only" ? "NOT NULL" : "NULL"} AND (${where})`,
+      params,
+      Object.fromEntries(
+        (record.list.totals ?? []).map((field) => [
+          field,
+          identifier(field, "column name"),
+        ])
+      )
+    );
+  };
+
   /** Every row a query finds, in its order (an export, a list print); more than `most` are refused. */
   const allRows = (query: unknown, most: number): RowOf<F>[] => {
     const checked = checkedQuery(query);
@@ -770,6 +793,7 @@ const createRecordRepository = <
     table,
     store,
     list,
+    totals,
     get,
     save,
     remove,

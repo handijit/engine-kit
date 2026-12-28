@@ -1,5 +1,6 @@
 import { searchWords } from "@handijitcom/data";
 import type { SqlConnection, SqlValue } from "@handijitcom/data/sqlite";
+import type { RecordTotals } from "@handijitcom/engine-kit";
 
 /** A piece of a WHERE clause and its parameters. */
 type Clause = { readonly sql: string; readonly params: readonly SqlValue[] };
@@ -181,6 +182,36 @@ const readPage = <R>(
   };
 };
 
+/**
+ * How many rows of `source` (a FROM with its WHERE) there are and what `sums` come to over them,
+ * each an SQL number by its name, in one read of the rows found.
+ */
+const readTotals = (
+  db: SqlConnection,
+  source: string,
+  params: readonly SqlValue[],
+  sums: Readonly<Record<string, string>>
+): RecordTotals => {
+  const names = Object.keys(sums);
+  const row = db
+    .prepare(
+      `SELECT ${[
+        "COUNT(*) AS count",
+        ...names.map(
+          (name, at) =>
+            `COALESCE(SUM(${sums[name] as string}), 0) AS sum_${String(at)}`
+        ),
+      ].join(", ")} FROM ${source}`
+    )
+    .get(...params) as Readonly<Record<string, number>>;
+  return {
+    count: row["count"] as number,
+    sums: Object.fromEntries(
+      names.map((name, at) => [name, row[`sum_${String(at)}`] as number])
+    ),
+  };
+};
+
 export type { Clause, CountedRows };
 export {
   allOf,
@@ -190,6 +221,7 @@ export {
   inClause,
   rangeClause,
   readPage,
+  readTotals,
   searchClause,
   searchOver,
 };

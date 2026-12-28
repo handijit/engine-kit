@@ -378,6 +378,12 @@ type RecordDefinition<F extends FieldMap = FieldMap> = {
     readonly filters?: readonly FilterDef<keyof F & string>[];
     /** Rows a page holds. Default 100. */
     readonly pageSize?: number;
+    /**
+     * 2.32: the numbers added up over every record a search and filters find, for the line under
+     * the list ("40 iş · 142.300,00 TL · kalan 21.480,00 TL"). Given, the record has the channel
+     * `<channel>:totals`, which takes the list's query and answers `RecordTotals`.
+     */
+    readonly totals?: readonly (keyof F & string)[];
   };
   /**
    * The spreadsheet import (csv, xlsx): the field that finds an existing record to update (a
@@ -469,6 +475,13 @@ type RecordPage<R = RowOf> = {
   readonly total: number;
   /** 2.14: true when the count stopped at the query's `countLimit`: there are more than `total`. */
   readonly isTotalCapped?: boolean;
+};
+
+/** What a list's query finds over every page: how many records, and the sums of `list.totals`. */
+type RecordTotals = {
+  readonly count: number;
+  /** By field, as the field is kept (kuruş); 0 where nothing is found. */
+  readonly sums: Readonly<Record<string, number>>;
 };
 
 /** A record, or why it cannot be read or written. */
@@ -689,6 +702,7 @@ export type {
   RecordQuery,
   RecordRowBase,
   RecordSort,
+  RecordTotals,
   RecordVersion,
   RowInput,
   RowOf,

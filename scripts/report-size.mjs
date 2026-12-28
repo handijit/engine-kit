@@ -8,7 +8,8 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 const BUDGETS = {
   // Measured 42.09 kB with the bank accounts of the company (2.30), and one percent.
   "build/index.mjs": 42_500,
-  "build/sqlite.mjs": 47_000,
+  // Measured 47.57 kB with the added columns and the sums of a list (2.32), and one percent.
+  "build/sqlite.mjs": 48_050,
   "build/testing.mjs": 9_000,
 };
 const ENTRIES = ["index", "sqlite", "testing"];

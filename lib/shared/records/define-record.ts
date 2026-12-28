@@ -295,6 +295,11 @@ const checkList = (where: string, definition: RecordDefinition): void => {
     (!isWhole(list.pageSize) || list.pageSize < 1 || list.pageSize > 1000)
   )
     fail(where, "a page holds 1 to 1000 rows");
+  for (const name of listOf(where, list.totals, "list.totals")) {
+    const kind = own(fields, name)?.kind;
+    if (kind !== "number" && kind !== "integer")
+      fail(where, `the list cannot add up "${name}"`);
+  }
   const ids = new Set<string>();
   for (const filter of listOf(where, list.filters, "list.filters")) {
     if (!matches(PART_ID, filter.id))

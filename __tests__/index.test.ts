@@ -79,6 +79,10 @@ const PURE_EXPORTS = [
 
 const SQLITE_EXPORTS = [
   "allOf",
+  "columnReader",
+  "readTotals",
+  "withColumns",
+  "workText",
   "companyLetterhead",
   "companyLogoUrl",
   "createCompanyClock",
