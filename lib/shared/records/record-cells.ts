@@ -126,12 +126,30 @@ const instantOf = (text: string, timeZone: string): string => {
 const plainText = (ref: TextRef): string =>
   typeof ref === "string" ? ref : ref.term;
 
+/** Whole digits grouped by three with one mark, as a person writes thousands. */
+const DOT_THOUSANDS = /^[-+]?[1-9]\d{0,2}(\.\d{3})+$/;
+const COMMA_THOUSANDS = /^[-+]?[1-9]\d{0,2}(,\d{3})+$/;
+
+/** An amount of money kept in a currency's two minor digits. */
+const isMoney = (field: FieldDef): boolean =>
+  field.kind === "number" &&
+  field.scale === "kurus" &&
+  fieldDigits(field) === 2;
+
 /**
  * Turkish number text as machine text (data contract §4.3): the comma is the decimal mark and a
- * dot groups thousands (`1.234,56` → `1234.56`, `1.250` → `1250`), spaces dropped.
+ * dot groups thousands (`1.234,56` → `1234.56`, `1.250` → `1250`), spaces dropped; a dot that
+ * groups nothing is the decimal mark (`12.5`). In money a comma before exactly three digits
+ * groups thousands too (`1,500` → `1500`), as the fields of the screens read it.
  */
-const machineText = (text: string): string =>
-  text.replace(/\s/g, "").replaceAll(".", "").replace(",", ".");
+const machineText = (text: string, isMoneyText: boolean): string => {
+  const cleaned = text.replace(/\s/g, "");
+  if (isMoneyText && COMMA_THOUSANDS.test(cleaned))
+    return cleaned.replaceAll(",", "");
+  return cleaned.includes(",") || DOT_THOUSANDS.test(cleaned)
+    ? cleaned.replaceAll(".", "").replace(",", ".")
+    : cleaned;
+};
 
 /** A number cell at the field's scale, rounded past it with the rounded warning. */
 const readNumber = (
@@ -150,7 +168,7 @@ const readNumber = (
     }
     rounded = toNumber(value, digits) !== cell;
   } else {
-    const parsed = parseDecimalText(machineText(cell), digits);
+    const parsed = parseDecimalText(machineText(cell, isMoney(field)), digits);
     if (parsed === null)
       return { ok: false, message: sentences.fieldKind("bir sayı") };
     value = parsed.value;
@@ -312,7 +330,7 @@ const exportKind = (
   field: FieldDef
 ): "text" | "number" | "integer" | "money" | "date" | "datetime" =>
   field.kind === "number"
-    ? field.scale === "kurus" && fieldDigits(field) === 2
+    ? isMoney(field)
       ? "money"
       : "number"
     : field.kind === "integer"

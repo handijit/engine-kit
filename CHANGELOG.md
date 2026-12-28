@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An imported number written with a dot for its decimals ("1500.50") was read a hundred times too large: every dot was
+  dropped. Only a dot that groups thousands is.
+- An imported amount of money reads "1,500" as 1.500, as the screens do.
+
 ## [2.28.1] - 2026-12-27
 
 ### Fixed

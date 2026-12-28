@@ -306,7 +306,7 @@ describe("serviceRecordOps: export and import", () => {
     const report = call(
       "import-preview",
       sheet([
-        ["k-1", "Yeni ad", "süt", "2,345"],
+        ["k-1", "Yeni ad", "süt", "2,3456"],
         ["B1", "Kefir", süt, null],
         ["B1", "Tekrar", null, null],
         ["B2", "Çiftli", "Çift", null],

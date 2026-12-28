@@ -52,6 +52,23 @@ describe("readCell", () => {
       value: 12500000,
       warning: null,
     });
+    expect(read(PRICE, "12.5")).toEqual({
+      ok: true,
+      value: 125000,
+      warning: null,
+    });
+    // A comma before three digits groups thousands in money, never in a price of four decimals.
+    for (const [cell, value] of [
+      ["1,500", 150000],
+      ["-1,500", -150000],
+      ["1,50", 150],
+    ] as const)
+      expect(read(AMOUNT, cell)).toEqual({ ok: true, value, warning: null });
+    expect(read(PRICE, "1,500")).toEqual({
+      ok: true,
+      value: 15000,
+      warning: null,
+    });
     expect(read(PRICE, " 12,34567 ")).toEqual({
       ok: true,
       value: 123457,
