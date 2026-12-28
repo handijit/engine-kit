@@ -1,14 +1,16 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { defineTable } from "@handijitcom/data";
+import { defineTable, newId } from "@handijitcom/data";
 import {
   COMMON_COLUMNS_SQL,
+  initCompany,
   liveUniqueIndexSql,
 } from "@handijitcom/data/sqlite";
 import { describe, expect, test } from "vitest";
 
 import { DataError } from "@handijitcom/data";
 import {
+  companyLetterhead,
   createEngineContext,
   createSettingStore,
   defineEngineModule,
@@ -157,6 +159,99 @@ describe("settingsOps", () => {
     expect(valueOf(call("kernel.terms", {}))).toEqual({ object: "Araç" });
     expect(call("kernel.terms", 5)).toMatchObject({ code: "INVALID" });
     expect(valueOf(open().call("core.terms.get"))).toEqual({});
+  });
+});
+
+describe("the company's bank accounts", () => {
+  const KEY = "company.bank_accounts";
+  const IBAN = "TR330006100519786457841326";
+  const PASTED = " tr33 0006-1005 1978 6457 8413 26 ";
+  const save = (
+    call: ReturnType<typeof open>["call"],
+    value: unknown,
+    version?: number
+  ) => call("core.settings.save", { key: KEY, value, version });
+
+  test("are kept in order, the IBAN as it is read by a bank however it was pasted", () => {
+    // An engine's own schema for the key does not come in between.
+    const { call, settings, undo, context } = open({
+      schemaOf: () => daysSchema,
+    });
+    expect(
+      valueOf(
+        save(call, [
+          { bank: " Garanti ", iban: PASTED, holder: null, extra: 1 },
+          {
+            bank: "Ziraat",
+            iban: "TR320010009999901234567890",
+            holder: "Can Er",
+            isShown: false,
+          },
+        ])
+      )
+    ).toBe(1);
+    initCompany(context.data, { id: newId(), name: "Demir" });
+    expect(companyLetterhead(context.data, settings).bankAccounts).toEqual([
+      { bank: "Garanti", iban: IBAN, holder: "" },
+    ]);
+    undo.undo();
+    expect(companyLetterhead(context.data, settings).bankAccounts).toEqual([]);
+    expect(companyLetterhead(context.data)).not.toHaveProperty("bankAccounts");
+  });
+
+  test("name every wrong part", () => {
+    const { call } = open();
+    expect(
+      save(call, [
+        { bank: "", iban: IBAN },
+        { bank: "x".repeat(101), iban: "" },
+        { bank: "Z", iban: `${IBAN.slice(0, -1)}7` },
+        { bank: "Z", iban: PASTED },
+        "Ziraat",
+      ])
+    ).toMatchObject({
+      code: "INVALID",
+      fields: [
+        { field: "value.0.bank" },
+        { field: "value.1.bank" },
+        { field: "value.1.iban" },
+        {
+          field: "value.2.iban",
+          message: "IBAN yanlış. TR ile başlayan 26 karakteri denetleyin.",
+        },
+        { field: "value.3.iban", message: "Bu IBAN yukarıda yazılı." },
+        { field: "value.4.bank" },
+        { field: "value.4.iban" },
+      ],
+    });
+    for (const wrong of ["TR", Array(11).fill({ bank: "Z", iban: IBAN })])
+      expect(save(call, wrong)).toMatchObject({
+        fields: [
+          { field: "value", message: "En çok 10 banka hesabı yazılır." },
+        ],
+      });
+  });
+
+  test("are offered from the till's own, each once and never one written down", () => {
+    const till = [
+      { bank: "Garanti", iban: PASTED },
+      { bank: "Garanti", iban: IBAN },
+      { bank: "Kasa", iban: "" },
+    ];
+    const { call } = open({ bankAccounts: () => till });
+    const read = () => valueOf(call("core.settings.get", { keys: [KEY] }));
+    const entry = { value: null, version: null };
+    expect(read()).toEqual({
+      [KEY]: {
+        ...entry,
+        suggested: [{ bank: "Garanti", iban: IBAN, holder: "" }],
+      },
+    });
+    save(call, [{ bank: "Garanti", iban: IBAN }]);
+    expect(read()).toMatchObject({ [KEY]: { version: 1, suggested: [] } });
+    expect(valueOf(open().call("core.settings.get", { keys: [KEY] }))).toEqual({
+      [KEY]: { ...entry, suggested: [] },
+    });
   });
 });
 

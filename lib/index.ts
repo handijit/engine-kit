@@ -1,5 +1,13 @@
 // The pure entry: loads anywhere (main, the data process, a page). The list below IS the entry's
 // public contract; this file holds no logic.
+import {
+  BANK_ACCOUNTS_SETTING,
+  MAX_BANK_ACCOUNTS,
+} from "./shared/company/bank-accounts";
+import type {
+  BankAccountSetting,
+  SuggestedBankAccount,
+} from "./shared/company/bank-accounts";
 import { COMPANY_CHANNELS } from "./shared/company/company-channels";
 import type {
   CompanyDetails,
@@ -254,6 +262,7 @@ export {
   defineRecord,
   defineSector,
   done,
+  BANK_ACCOUNTS_SETTING,
   COMPANY_CHANNELS,
   ENGINE_KIT_TEXTS,
   EngineError,
@@ -279,6 +288,7 @@ export {
   sectorSettingDefaults,
   serviceRecordOps,
   exportTooLong,
+  MAX_BANK_ACCOUNTS,
   MAX_EXPORT_ROWS,
   recordExportTable,
   recordImportCore,
@@ -309,7 +319,9 @@ export type {
   ColumnValue,
   ComposedSector,
   ComposeSectorOptions,
+  BankAccountSetting,
   CompanyDetails,
+  SuggestedBankAccount,
   CompanyEnsureInput,
   EngineErrorCode,
   EngineEvent,

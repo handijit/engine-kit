@@ -1,13 +1,18 @@
 import type { FieldIssue, JsonValue } from "@handijitcom/data";
 import {
+  BANK_ACCOUNTS_SETTING,
   EngineError,
   inputSchema,
   isEngineError,
   parseInput,
   SETTINGS_CHANNELS,
 } from "@handijitcom/engine-kit";
-import type { StandardSchema } from "@handijitcom/engine-kit";
+import type {
+  StandardSchema,
+  SuggestedBankAccount,
+} from "@handijitcom/engine-kit";
 
+import { bankAccountsSchema, newSuggestions } from "./bank-accounts";
 import { isRecord, noInput, sentencesOf } from "./operation-inputs";
 import { operation, operationTable } from "./operation-table";
 import type { OperationTable, OperationWorld } from "./operation-table";
@@ -18,9 +23,15 @@ type SettingsOpsOptions = {
   readonly settings: SettingStore;
   /**
    * The schema a key's value goes through before it is kept; none for a key takes any JSON
-   * value (`(key) => SCHEMAS[key]`, or by a prefix such as `messaging.text.`).
+   * value (`(key) => SCHEMAS[key]`, or by a prefix such as `messaging.text.`). The company's
+   * bank accounts (`BANK_ACCOUNTS_SETTING`) are checked by the package.
    */
   readonly schemaOf?: (key: string) => StandardSchema | undefined;
+  /**
+   * The bank accounts the program's till already has, read as the screen opens: those not written
+   * down yet are offered beside `BANK_ACCOUNTS_SETTING` (`SettingEntry.suggested`).
+   */
+  readonly bankAccounts?: () => readonly SuggestedBankAccount[];
   /** The program's words by key (`createTerms(…).all(sector.terms)`). */
   readonly terms?: Readonly<Record<string, string>>;
   /** The module the operations belong to. Default `core`. */
@@ -58,6 +69,7 @@ const settingsOps = (
   {
     settings,
     schemaOf = () => undefined,
+    bankAccounts = () => [],
     terms = {},
     module = "core",
     channels,
@@ -114,7 +126,10 @@ const settingsOps = (
 
   /** The value as its key's schema gives it; a refused one names `value` and its part. */
   const checked = (key: string, value: JsonValue): JsonValue => {
-    const schema = schemaOf(key);
+    const schema =
+      key === BANK_ACCOUNTS_SETTING
+        ? bankAccountsSchema(sentences)
+        : schemaOf(key);
     if (schema === undefined) return value;
     try {
       return parseInput(schema, value, {
@@ -136,7 +151,17 @@ const settingsOps = (
     [names.get]: operation({
       input: keysInput,
       run: ({ keys }): Record<string, SettingEntry> =>
-        Object.fromEntries(keys.map((key) => [key, settings.entry(key)])),
+        Object.fromEntries(
+          keys.map((key) => [
+            key,
+            key === BANK_ACCOUNTS_SETTING
+              ? {
+                  ...settings.entry(key),
+                  suggested: newSuggestions(settings, bankAccounts()),
+                }
+              : settings.entry(key),
+          ])
+        ),
     }),
     [names.save]: operation({
       input: saveInput,

@@ -10,8 +10,13 @@ import { purgeRecord } from "@handijitcom/data/sqlite";
 import type { DataKey, DataReply, DataRequest } from "@handijitcom/data";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { defineRecord, recordTable } from "../../lib/index";
 import {
+  BANK_ACCOUNTS_SETTING,
+  defineRecord,
+  recordTable,
+} from "../../lib/index";
+import {
+  companyLetterhead,
   createEngineDataHost,
   createSettingStore,
   defineEngineModule,
@@ -186,6 +191,64 @@ describe("createEngineDataHost", () => {
     op("demo:undo");
     expect(op("products:list", {})).toMatchObject({ total: 0 });
     expect(read()).toMatchObject({ value: { "demo.on": { value: null } } });
+    host.close();
+  });
+
+  test("should print the bank accounts of the data that is open: none once it is wiped, again after its backup", () => {
+    const setting = settingTable(ENGINE.prefix);
+    const host = createEngineDataHost({
+      engine: ENGINE,
+      modules: [
+        defineRecordsModule({
+          name: ENGINE.name,
+          prefix: ENGINE.prefix,
+          records: [CATEGORY],
+          tables: [setting.table],
+          steps: [setting.step],
+        }),
+      ],
+      records: [CATEGORY],
+      operations: ({ context, undo }) => {
+        const world = {
+          isModuleOn: () => true,
+          track: undo.track,
+          transaction: context.transaction,
+        };
+        const settings = createSettingStore(context.data, {
+          table: setting.table,
+          defaults: { [BANK_ACCOUNTS_SETTING]: [] },
+        });
+        return {
+          ...settingsOps(world, { settings }),
+          "demo:letterhead": () => companyLetterhead(context.data, settings),
+        };
+      },
+    });
+    const { op, ask, data } = open(host);
+    const setUp = (name: string) => op("core.company.ensure", { name });
+    const save = (bank: string) =>
+      op("core.settings.save", {
+        key: BANK_ACCOUNTS_SETTING,
+        value: [{ bank, iban: "TR330006100519786457841326" }],
+      });
+    const printed = () => op("demo:letterhead");
+    setUp("Demir");
+    save("Garanti");
+    const before = printed();
+    expect(before).toMatchObject({
+      name: "Demir",
+      bankAccounts: [{ bank: "Garanti" }],
+    });
+    const path = join(data, "yedek.db");
+    expect(ask({ type: "copy-to", path }).ok).toBe(true);
+    expect(ask({ type: "reset" }).ok).toBe(true);
+    setUp("Yeni");
+    expect(printed()).toMatchObject({ name: "Yeni", bankAccounts: [] });
+    // The first save of the new data needs no version of the old one.
+    save("Ziraat");
+    expect(printed()).toMatchObject({ bankAccounts: [{ bank: "Ziraat" }] });
+    expect(ask({ type: "replace-with", path }).ok).toBe(true);
+    expect(printed()).toEqual(before);
     host.close();
   });
 

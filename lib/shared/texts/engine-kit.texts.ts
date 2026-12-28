@@ -10,6 +10,10 @@ type EngineKitTexts = {
   inUse: string;
   /** A sector setting given a value of the wrong kind or out of its range. */
   invalidSetting: string;
+  /** The company's bank accounts (Ayarlar › Firma). */
+  bankAccountsMany: (max: number) => string;
+  ibanWrong: string;
+  ibanTwice: string;
   /** A sector setting the sector does not declare. */
   unknownSetting: string;
   /** A record's required field left empty. */
@@ -107,6 +111,10 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   inUse:
     "Bu kayıt başka kayıtlarda kullanılıyor; silinemez. Silmek yerine pasif yapın.",
   invalidSetting: "Bu ayar için geçerli bir değer seçin.",
+  bankAccountsMany: (max: number): string =>
+    `En çok ${String(max)} banka hesabı yazılır.`,
+  ibanWrong: "IBAN yanlış. TR ile başlayan 26 karakteri denetleyin.",
+  ibanTwice: "Bu IBAN yukarıda yazılı.",
   unknownSetting: "Bu ayar bu programda yok.",
   fieldRequired: "Bu alanı doldurun.",
   fieldKind: (kind: string): string => `Bu alana ${kind} girin.`,

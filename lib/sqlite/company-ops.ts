@@ -12,8 +12,14 @@ import {
   EngineError,
   readablePhone,
 } from "@handijitcom/engine-kit";
-import type { EngineKitTexts } from "@handijitcom/engine-kit";
+import type {
+  EngineKitTexts,
+  SuggestedBankAccount,
+} from "@handijitcom/engine-kit";
 import { foldTurkish, isTckn, isVkn } from "@handijitcom/tr";
+
+import { accountsOf } from "./operations/bank-accounts";
+import type { SettingStore } from "./operations/setting-store";
 
 /** The details Ayarlar > Firma edits and the longest each may be. */
 const LIMITS = {
@@ -138,6 +144,11 @@ type CompanyLetterhead = {
   readonly email?: string | null;
   /** The logo as a `data:` URL (`companyLogoUrl`). */
   readonly logo?: string | null;
+  /**
+   * The accounts documents ask to be paid into, in their order (doc-template's `{{> payment}}`);
+   * absent when the engine gives no settings.
+   */
+  readonly bankAccounts?: readonly SuggestedBankAccount[];
 };
 
 const textOrNull = (value: string | null): string | null =>
@@ -189,9 +200,13 @@ const addressLine = (company: CompanyRow): string | null => {
  * The company's identity as every printout heads with it (ORTAK §15), in the shape of
  * `@handijitcom/document-theme`'s `DocumentCompany`, the address with its postal code, district
  * and city. A file not set up as a company yet gives
- * an empty name and nothing else: the document then names `company.name` as missing.
+ * an empty name and nothing else: the document then names `company.name` as missing. With the
+ * engine's `settings`, the bank accounts it shows on its documents too (2.30).
  */
-const companyLetterhead = (data: DataContext): CompanyLetterhead => {
+const companyLetterhead = (
+  data: DataContext,
+  settings?: Pick<SettingStore, "read">
+): CompanyLetterhead => {
   const company = readCompany(data);
   return company === null
     ? { name: "" }
@@ -204,6 +219,13 @@ const companyLetterhead = (data: DataContext): CompanyLetterhead => {
         phone: readablePhone(company.phone),
         email: textOrNull(company.email),
         logo: companyLogoUrl(data),
+        ...(settings === undefined
+          ? {}
+          : {
+              bankAccounts: accountsOf(settings)
+                .filter(({ isShown }) => isShown)
+                .map(({ bank, holder, iban }) => ({ bank, holder, iban })),
+            }),
       };
 };
 

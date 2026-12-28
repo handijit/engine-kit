@@ -7,7 +7,10 @@ import {
 } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { EngineError } from "@handijitcom/engine-kit";
-import type { EngineKitTexts } from "@handijitcom/engine-kit";
+import type {
+  EngineKitTexts,
+  SuggestedBankAccount,
+} from "@handijitcom/engine-kit";
 
 import { sentencesOf } from "./operation-inputs";
 
@@ -47,6 +50,11 @@ ${liveUniqueIndexSql(`${name}_key_idx`, name, ["key"])};`,
 type SettingEntry = {
   readonly value: JsonValue;
   readonly version: number | null;
+  /**
+   * `company.bank_accounts` only: accounts the program knows and the company did not write down
+   * (`settingsOps`' `bankAccounts`).
+   */
+  readonly suggested?: readonly Required<SuggestedBankAccount>[];
 };
 
 /** Options of `createSettingStore`. */

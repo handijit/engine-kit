@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.30.0] - 2026-12-28
+
+### Added
+
+- **The company's bank accounts** (Ayarlar › Firma), for the documents somebody pays: kept in the engine's settings
+  table under `BANK_ACCOUNTS_SETTING`, so no migration. `settingsOps` checks them (a pasted IBAN loses its spaces, a wrong
+  or a repeated one is named under its own field, at most `MAX_BANK_ACCOUNTS`) and offers the ones the program's till
+  already has (`bankAccounts`, answered as the entry's `suggested`).
+- `companyLetterhead(data, settings)` gives the accounts to be shown as `bankAccounts`, which
+  `@handijitcom/doc-template` 1.9 prints with `{{> payment}}`. Without `settings` nothing changes.
+
 ## [2.29.0] - 2026-12-28
 
 ### Added
