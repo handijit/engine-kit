@@ -123,6 +123,7 @@ import type {
 import { recordTable } from "./shared/records/record-table";
 import {
   checkRecordInput,
+  refuseUnreadAnswers,
   isFieldVisible,
   columnValues,
   fieldDigits,
@@ -240,6 +241,7 @@ export {
   readablePhone,
   answered,
   checkRecordInput,
+  refuseUnreadAnswers,
   isFieldVisible,
   checkRecordQuery,
   LIST_COUNT_LIMIT,

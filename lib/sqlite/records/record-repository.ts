@@ -18,6 +18,7 @@ import type {
 } from "@handijitcom/data/sqlite";
 import {
   checkRecordInput,
+  refuseUnreadAnswers,
   isFieldVisible,
   checkRecordQuery,
   columnValues,
@@ -32,6 +33,7 @@ import {
   recordExportTable,
 } from "@handijitcom/engine-kit";
 import type {
+  CheckedInput,
   CheckedQuery,
   EngineEvent,
   EngineKitTexts,
@@ -73,6 +75,11 @@ type RecordRepositoryOptions = {
   batches?: ImportBatchStore<RecordImportStep>;
   /** A text as the user reads it: a term key resolved (default: the key itself). */
   text?: (ref: TextRef) => string;
+  /**
+   * 2.29: a hook of the record's `saved` event may refuse with a question (`details.accept`) and
+   * reads the event's `accept`. Without it a save that carries a yes is refused.
+   */
+  asks?: boolean;
   /** The company's time zone, for an exported instant. Default Europe/Istanbul. */
   timeZone?: string;
   /**
@@ -224,8 +231,16 @@ const createRecordRepository = <
       : String(title);
   };
 
-  const emit = (event: string, row: RowOf<F>): void => {
-    context.events.emit({ type: `${eventPrefix}.${event}`, row } as never);
+  const emit = (
+    event: string,
+    row: RowOf<F>,
+    said: Pick<CheckedInput, "accept"> = {}
+  ): void => {
+    context.events.emit({
+      type: `${eventPrefix}.${event}`,
+      row,
+      ...said,
+    } as never);
   };
 
   const tracked = <T>(label: string, work: () => T): T =>
@@ -453,13 +468,15 @@ const createRecordRepository = <
   const save = (input: unknown): RowOf<F> => {
     const checked = checkRecordInput(record, input, { texts });
     if (checked.issues.length > 0) invalid(checked.issues);
+    refuseUnreadAnswers(checked, options.asks, sentences);
+    const said = checked.accept === undefined ? {} : { accept: checked.accept };
     if (checked.id === null)
       return context.transaction(() => {
         const label = sentences.undoSaved(
           titleOf(numberedPreview(checked.values))
         );
         const row = tracked(label, () => insert(checked.values));
-        emit("saved", row);
+        emit("saved", row, said);
         return row;
       });
     return context.transaction(() => {
@@ -470,7 +487,7 @@ const createRecordRepository = <
       const row = tracked(label, () =>
         update(previous, checked.version as number, checked.values)
       );
-      emit("saved", row);
+      emit("saved", row, said);
       return row;
     });
   };

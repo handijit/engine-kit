@@ -267,6 +267,8 @@ type RowOf<F extends FieldMap = FieldMap> = RecordRowBase & {
 type RowInput<F extends FieldMap = FieldMap> = {
   readonly id?: string;
   readonly version?: number;
+  /** The questions of earlier refusals (`details.accept`) answered with yes; never kept. */
+  readonly accept?: readonly string[];
 } & { readonly [K in keyof F]?: FieldValue<F[K]> | null };
 
 /** What a record-level rule is told about the save it checks. */

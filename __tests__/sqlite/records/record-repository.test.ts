@@ -6,7 +6,11 @@ import {
 } from "@handijitcom/data/sqlite";
 import { describe, expect, test } from "vitest";
 
-import { defineRecord, EngineError } from "../../../lib/index";
+import {
+  defineRecord,
+  ENGINE_KIT_TEXTS,
+  EngineError,
+} from "../../../lib/index";
 import type { RecordDefinition } from "../../../lib/index";
 import { createRecordRepository, moduleTables } from "../../../lib/sqlite";
 import {
@@ -572,6 +576,47 @@ describe("createRecordRepository: bulk actions", () => {
     ).toThrow("disk");
     off();
     expect(world.products.get(product.id).price).toBeNull();
+  });
+});
+
+describe("createRecordRepository: a hook's question", () => {
+  const ask = (world: ReturnType<typeof openRecordWorld>, seen: unknown[]) =>
+    world.context.events.on("test.product.saved", (event) => {
+      const { accept = [] } = event as unknown as { accept?: string[] };
+      seen.push(accept);
+      if (!accept.includes("no_price"))
+        throw new EngineError(
+          "Fiyatı yok. Yine de kaydedilsin mi?",
+          "BLOCKED",
+          {
+            details: { accept: "no_price" },
+          }
+        );
+    });
+
+  test("should give the hook the yes, on a new record and a changed one", () => {
+    const world = openRecordWorld({ asks: true });
+    const seen: unknown[] = [];
+    ask(world, seen);
+    const input = { code: "A", name: "Ayran" };
+    expect(() => world.products.save(input)).toThrow("Yine de");
+    const row = world.products.save({ ...input, accept: ["no_price"] });
+    expect(row).not.toHaveProperty("accept");
+    world.products.save({
+      id: row.id,
+      version: row.version,
+      name: "Ayran 1 L",
+      accept: ["no_price"],
+    });
+    expect(seen).toEqual([[], ["no_price"], ["no_price"]]);
+  });
+
+  test("should refuse a yes nobody reads instead of dropping it", () => {
+    const world = openRecordWorld();
+    expect(() =>
+      world.products.save({ code: "A", name: "Ayran", accept: ["no_price"] })
+    ).toThrow(ENGINE_KIT_TEXTS.acceptUnread);
+    expect(world.products.list().rows).toEqual([]);
   });
 });
 

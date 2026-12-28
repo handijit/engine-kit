@@ -289,6 +289,28 @@ describe("checkRecordInput", () => {
     ]);
   });
 
+  test("should read the answers beside the fields, never as one of them", () => {
+    const save = (accept: unknown, options = {}) =>
+      checkRecordInput(PRODUCT, { code: "A", name: "B", accept }, options);
+    const read = save(["insufficient_balance"]);
+    expect(read.issues).toEqual([]);
+    expect(read.accept).toEqual(["insufficient_balance"]);
+    expect(read.values).not.toHaveProperty("accept");
+    expect(save([])).not.toHaveProperty("accept");
+    for (const wrong of ["insufficient_balance", null, [1], [""], {}])
+      expect(save(wrong).issues).toEqual([
+        { field: "accept", message: ENGINE_KIT_TEXTS.invalidInput },
+      ]);
+    // A bulk update's patch is asked nothing.
+    expect(
+      checkRecordInput(
+        PRODUCT,
+        { price: 1, accept: ["x"] },
+        { only: ["price"], partial: true }
+      ).issues
+    ).toEqual([{ field: "accept", message: ENGINE_KIT_TEXTS.fieldUnknown }]);
+  });
+
   test("should take only the fields a bulk update may set", () => {
     expect(
       checkRecordInput(

@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A record's `save` channel takes `accept: string[]` beside the fields: the questions of earlier refusals
+  (`details.accept`) answered with yes. It is never kept with the record; anything but a list of words is `INVALID`, and
+  a bulk update's patch still refuses it.
+- `RecordService.asks`: a service whose `save` reads `save.accept`. `createRecordRepository({ asks })`: the same for a
+  hook of the `saved` event, which then carries `accept`. A yes sent to a record without it is refused
+  (`acceptUnread`), never dropped in silence.
+
+### Changed
+
+- A record's field may not be called `accept` (`defineRecord` throws, as for `id` and `version`).
+
 ## [2.28.2] - 2026-12-28
 
 ### Fixed

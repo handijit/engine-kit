@@ -203,6 +203,7 @@ export const openRecordWorld = (
     undo?: boolean;
     text?: boolean;
     maxRows?: number;
+    asks?: boolean;
   } = {}
 ): RecordWorld => {
   const db = openDatabase({
@@ -240,6 +241,7 @@ export const openRecordWorld = (
     ...(options.batches === false ? {} : { batches }),
     ...(options.text === false ? {} : { text }),
     ...(options.maxRows === undefined ? {} : { maxRows: options.maxRows }),
+    ...(options.asks === undefined ? {} : { asks: options.asks }),
   };
   const events: string[] = [];
   for (const type of [

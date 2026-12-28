@@ -250,7 +250,7 @@ const tableRecord = (
     removed = () => undefined,
     ...view
   }: TableRecordSpec
-): Required<Omit<RecordService, "undoInsert">> => {
+): Required<Omit<RecordService, "asks" | "undoInsert">> => {
   const store = createStore(data, view.table);
   const seen = tableView(data, view);
   return {

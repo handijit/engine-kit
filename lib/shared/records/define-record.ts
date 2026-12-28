@@ -25,6 +25,8 @@ const RESERVED: ReadonlySet<string> = new Set([
   "updated_at",
   "deleted_at",
   "search",
+  // Beside a save's fields: the questions answered with yes.
+  "accept",
   "firma",
   "firma_id",
 ]);

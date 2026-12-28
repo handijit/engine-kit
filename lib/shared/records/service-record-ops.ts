@@ -28,7 +28,7 @@ import {
   recordImportCore,
 } from "./record-import-core";
 import type { RefFieldDef } from "./record-import-core";
-import { checkRecordInput } from "./record-values";
+import { checkRecordInput, refuseUnreadAnswers } from "./record-values";
 import type { StoredValue } from "./record-values";
 
 /** A row as a service answers it: its id and version, its fields and whatever else it keeps. */
@@ -57,6 +57,8 @@ type RecordServiceSave = {
   readonly version: number | null;
   /** The given fields' values as kept (a new record's defaults filled in). */
   readonly values: Readonly<Record<string, StoredValue>>;
+  /** The questions answered with yes; only to a service with `asks`, absent when none was. */
+  readonly accept?: readonly string[];
 };
 
 /**
@@ -88,6 +90,11 @@ type RecordService = {
     field: string,
     value: string
   ) => readonly string[] | undefined;
+  /**
+   * 2.29: `save` may refuse with a question (`details.accept`, its sentence the question) and
+   * reads `save.accept`. Without it a save that carries a yes is refused, never written without it.
+   */
+  readonly asks?: boolean;
   /** Adds (`id` null) or changes the record; answers its id. `previous`: the stored record. */
   readonly save: (
     save: RecordServiceSave,
@@ -575,13 +582,19 @@ const serviceRecordOps = <F extends FieldMap>(
     [names.save as string]: (input: unknown) => {
       // The channel's schema refused a wrong input already; this reads its values again.
       const checked = checkRecordInput(record, input, { texts });
+      refuseUnreadAnswers(checked, service.asks, sentences);
       const previous = checked.id === null ? null : required(checked.id);
       const label = sentences.undoSaved(
         titleOf({ ...previous, ...checked.values })
       );
       return track(label, () => {
         const id = written(
-          { id: checked.id, version: checked.version, values: checked.values },
+          {
+            id: checked.id,
+            version: checked.version,
+            values: checked.values,
+            ...(checked.accept === undefined ? {} : { accept: checked.accept }),
+          },
           previous
         );
         const row = required(id);

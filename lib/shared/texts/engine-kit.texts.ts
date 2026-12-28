@@ -34,6 +34,8 @@ type EngineKitTexts = {
   fieldAbove: (max: string) => string;
   /** A field the record does not have, or one a bulk update may not set. */
   fieldUnknown: string;
+  /** A yes to a question the record's save does not read. */
+  acceptUnread: string;
   /** A `rows` field's cell refused: the row's number from 1, the column's label, why. */
   rowsCell: (row: number, column: string, message: string) => string;
   /** A `rows` field given more rows than it keeps. */
@@ -122,6 +124,7 @@ const ENGINE_KIT_TEXTS: Readonly<EngineKitTexts> = Object.freeze({
   fieldBelow: (min: string): string => `En az ${min} girin.`,
   fieldAbove: (max: string): string => `En çok ${max} girin.`,
   fieldUnknown: "Bu alan burada değiştirilemez.",
+  acceptUnread: "Verdiğiniz onay burada işlenemiyor; kayıt yapılmadı.",
   rowsCell: (row: number, column: string, message: string): string =>
     `${formatCount(row)}. satır, ${column}: ${message}`,
   exportTooLong: (max: number): string =>

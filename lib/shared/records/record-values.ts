@@ -17,6 +17,7 @@ import type {
   RowsColumnDef,
   RowsRow,
 } from "../../types/records";
+import { EngineError } from "../errors/engine-error";
 import { textsWith } from "../texts/engine-kit.texts";
 import type { EngineKitTexts } from "../texts/engine-kit.texts";
 import {
@@ -43,6 +44,8 @@ type CheckedInput = {
   readonly version: number | null;
   /** Each given field's value as kept (a new record's defaults filled in). */
   readonly values: Readonly<Record<string, StoredValue>>;
+  /** The questions answered with yes (`accept`), beside the fields and never kept; none: absent. */
+  readonly accept?: readonly string[];
   /** What keeps the input out, each with its field. */
   readonly issues: readonly FieldIssue[];
 };
@@ -311,12 +314,33 @@ const emptyValue = ({ kind }: FieldDef): StoredValue =>
       ? []
       : null;
 
+/** Whether a value is a list of words: what `accept` holds. */
+const isWordList = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) &&
+  value.every((word) => typeof word === "string" && word !== "");
+
+/**
+ * Refuses a yes nobody reads: a service that asks no question is never given one, and one that
+ * drops it would ask for ever.
+ */
+const refuseUnreadAnswers = (
+  { accept }: Pick<CheckedInput, "accept">,
+  isRead: boolean | undefined,
+  sentences: EngineKitTexts
+): void => {
+  if (accept !== undefined && isRead !== true)
+    throw new EngineError(sentences.acceptUnread, "INVALID", {
+      fields: [{ field: "accept", message: sentences.acceptUnread }],
+    });
+};
+
 /**
  * Reads a save's input against a record's fields: its id and version (both or neither), each
  * field's value normalised (`normalizeValue`), a field the record does not have refused, a
  * read-only field left out; on a new record the defaults filled in and every required field
  * asked for (a code with a sequence may stay empty: the next number fills it). A field its
- * `visibleWhen` hides is emptied, whatever came for it. Never throws for
+ * `visibleWhen` hides is emptied, whatever came for it. `accept` (words) is read beside the
+ * fields. Never throws for
  * the input: what is wrong comes back as issues, each with its field.
  */
 const checkRecordInput = <F extends FieldMap>(
@@ -353,8 +377,15 @@ const checkRecordInput = <F extends FieldMap>(
       field: id === null ? "id" : "version",
       message: sentences.invalidInput,
     });
+  let accept: readonly string[] = [];
   for (const [name, value] of Object.entries(given)) {
     if (name === "id" || name === "version") continue;
+    // Only a whole record's save is asked back; a bulk update's patch has no such question.
+    if (name === "accept" && allowed === null) {
+      if (isWordList(value)) accept = value;
+      else issues.push({ field: name, message: sentences.invalidInput });
+      continue;
+    }
     const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
     if (field === undefined || (allowed !== null && !allowed.has(name))) {
       issues.push({ field: name, message: sentences.fieldUnknown });
@@ -408,7 +439,13 @@ const checkRecordInput = <F extends FieldMap>(
     if (missing && !(numbered && isNew))
       issues.push({ field: name, message: sentences.fieldRequired });
   }
-  return { id, version, values, issues };
+  return {
+    id,
+    version,
+    values,
+    ...(accept.length === 0 ? {} : { accept }),
+    issues,
+  };
 };
 
 /**
@@ -466,4 +503,5 @@ export {
   isFieldVisible,
   isWritable,
   normalizeValue,
+  refuseUnreadAnswers,
 };

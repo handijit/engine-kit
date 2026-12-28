@@ -281,6 +281,7 @@ const recordSchemas = <F extends FieldMap>(
           ? {}
           : { id: checked.id, version: checked.version }),
         ...checked.values,
+        ...(checked.accept === undefined ? {} : { accept: checked.accept }),
       } as RowInput<F>,
     };
   });

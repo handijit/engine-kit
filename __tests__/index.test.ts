@@ -61,6 +61,7 @@ const PURE_EXPORTS = [
   "recordTable",
   "recordTableName",
   "refTable",
+  "refuseUnreadAnswers",
   "refusalOf",
   "refusedWithin",
   "saved",

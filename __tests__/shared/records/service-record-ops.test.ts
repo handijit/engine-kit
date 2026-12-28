@@ -2,13 +2,16 @@ import { DataError, newId } from "@handijitcom/data";
 import { describe, expect, test } from "vitest";
 
 import {
+  createOpCaller,
   defineRecord,
   ENGINE_KIT_TEXTS,
   EngineError,
   recordChannelRules,
+  recordChannels,
   serviceRecordOps,
 } from "../../../lib/index";
 import type {
+  FieldMap,
   RecordService,
   RecordServiceQuery,
   RecordServiceRow,
@@ -367,5 +370,98 @@ describe("serviceRecordOps", () => {
       code: "ENGINE_MODULE_OFF",
       message: ENGINE_KIT_TEXTS.moduleOff,
     });
+  });
+});
+
+describe("a service's question", () => {
+  /** A till with 500 TL: a larger expense is asked about. */
+  const EXPENSE = defineRecord({
+    id: "expense",
+    module: "treasury",
+    class: "main",
+    channel: "treasury.expense",
+    terms: { one: "expense", many: "expense.plural" },
+    fields: {
+      name: { kind: "text", label: "Açıklama", required: true },
+      amount: { kind: "number", scale: "kurus", label: "Tutar", min: 1 },
+    },
+    title: "name",
+    list: {
+      columns: [{ field: "name" }],
+      defaultSort: { field: "name", direction: "asc" },
+    },
+    import: false,
+    export: false,
+  });
+  const open = (asks?: boolean) => {
+    const { service, rows } = openService();
+    const given: unknown[] = [];
+    const ops = serviceRecordOps(
+      EXPENSE,
+      {
+        ...service,
+        ...(asks === undefined ? {} : { asks }),
+        save: (save, previous) => {
+          given.push(save.accept);
+          if (
+            Number(save.values.amount) > 50_000 &&
+            save.accept?.includes("insufficient_balance") !== true
+          )
+            throw new DataError(
+              "Kasada 500,00 TL var. Yine de yazılsın mı?",
+              "INSUFFICIENT_BALANCE",
+              { details: { accept: "insufficient_balance" } }
+            );
+          return service.save(save, previous);
+        },
+      },
+      { track: (_label, work) => work() }
+    );
+    return { call: createOpCaller(recordChannels(EXPENSE), ops), rows, given };
+  };
+  const input = { name: "Kira", amount: 80_000 };
+
+  test("should pass the refusal's question on, and its yes to the service's save", () => {
+    const { call, rows, given } = open(true);
+    const refusal = call("treasury.expense:save", input) as {
+      details: { accept: string };
+    };
+    expect(refusal).toMatchObject({
+      ok: false,
+      code: "INSUFFICIENT_BALANCE",
+      message: "Kasada 500,00 TL var. Yine de yazılsın mı?",
+    });
+    expect(rows.size).toBe(0);
+    const answer = call("treasury.expense:save", {
+      ...input,
+      accept: [refusal.details.accept],
+    }) as { ok: boolean; row: object };
+    expect(answer).toMatchObject({ ok: true, row: input });
+    expect(answer.row).not.toHaveProperty("accept");
+    expect(given).toEqual([undefined, ["insufficient_balance"]]);
+  });
+
+  test("should refuse a yes the service does not read", () => {
+    const { call, given } = open();
+    expect(
+      call("treasury.expense:save", { ...input, accept: ["anything"] })
+    ).toMatchObject({
+      ok: false,
+      code: "INVALID",
+      message: ENGINE_KIT_TEXTS.acceptUnread,
+    });
+    expect(given).toEqual([]);
+  });
+
+  test("should refuse a record a field of which is called accept", () => {
+    expect(() =>
+      defineRecord({
+        ...EXPENSE,
+        fields: {
+          ...EXPENSE.fields,
+          accept: { kind: "text", label: "Onay" },
+        } as FieldMap,
+      })
+    ).toThrow(/accept/);
   });
 });
