@@ -324,18 +324,19 @@ const readCell = (
 
 /**
  * An exported column's kind (`@handijitcom/data/sheet`'s number format): an amount always kept to
- * more than two digits (fine gold) is a number, which a money format would round.
+ * more than two digits (fine gold) is a number, which a money format would round. An ungrouped
+ * integer (a year) has none: its cell is a number in Excel's general format, "2019".
  */
 const exportKind = (
   field: FieldDef
-): "text" | "number" | "integer" | "money" | "date" | "datetime" =>
+): "text" | "number" | "integer" | "money" | "date" | "datetime" | undefined =>
   field.kind === "number"
     ? isMoney(field)
       ? "money"
       : "number"
     : field.kind === "integer"
       ? field.grouping === false
-        ? "text"
+        ? undefined
         : "integer"
       : field.kind === "date"
         ? "date"
@@ -419,9 +420,6 @@ const writeCell = (
   if (value === null) return null;
   if (field.kind === "number")
     return toNumber(value as number, fieldDigits(field));
-  // An ungrouped integer (a year) is written as it reads, a text cell the import reads back.
-  if (field.kind === "integer" && field.grouping === false)
-    return String(value as number);
   if (field.kind === "date") return new Date(`${value as string}T00:00:00Z`);
   if (field.kind === "instant") {
     const wall = instantToZonedTime(new Date(value as string), { timeZone });

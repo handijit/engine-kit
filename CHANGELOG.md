@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.31.0] - 2026-12-28
+
+### Fixed
+
+- An ungrouped integer (`grouping: false`, a model year) is a number cell in an export, "2024" without a group
+  separator. It was a text cell, which a sheet neither sorts nor counts. Such a column of `RecordExportTable` has no
+  `kind`, and `exportKind` answers undefined for it; files exported before are still read.
+
 ## [2.30.0] - 2026-12-28
 
 ### Added

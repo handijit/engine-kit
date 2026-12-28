@@ -85,8 +85,8 @@ type FieldKind =
       readonly max?: number;
       /**
        * Whether the screen groups it by three ("1.250"); default true. False for a number that is
-       * no quantity, written as it is: a model year reads "2019", never "2.019" (the export
-       * writes it as text, which the import reads back).
+       * no quantity, written as it is: a model year reads "2019", never "2.019", in the
+       * export too, where it is a number a sheet can sort and count with.
        */
       readonly grouping?: boolean;
     }
@@ -595,7 +595,8 @@ type RecordExportTable = {
   readonly name: string;
   readonly columns: readonly {
     readonly header: string;
-    readonly kind:
+    /** None: a number is written as it is, ungrouped (a year). */
+    readonly kind?:
       "text" | "number" | "integer" | "money" | "date" | "datetime" | "percent";
   }[];
   /**

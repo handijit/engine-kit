@@ -508,10 +508,14 @@ const recordExportTable = (
   );
   return {
     name: text({ term: record.terms.many }),
-    columns: names.map((name) => ({
-      header: text((fields[name] as FieldDef).label),
-      kind: exportKind(fields[name] as FieldDef),
-    })),
+    columns: names.map((name) => {
+      const field = fields[name] as FieldDef;
+      const kind = exportKind(field);
+      return {
+        header: text(field.label),
+        ...(kind === undefined ? {} : { kind }),
+      };
+    }),
     rows: rows.map((row) =>
       names.map((name) =>
         writeCell(

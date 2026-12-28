@@ -1,9 +1,17 @@
+import {
+  extractZip,
+  listZip,
+  readSpreadsheet,
+  writeXlsx,
+} from "@handijitcom/data/sheet";
 import { describe, expect, test } from "vitest";
 
 import {
+  defineRecord,
   ENGINE_KIT_TEXTS,
   exportKind,
   readCell,
+  recordExportTable,
   writeCell,
 } from "../../../lib/index";
 import type { FieldDef } from "../../../lib/index";
@@ -206,13 +214,56 @@ describe("writeCell", () => {
     expect(exportKind({ kind: "date", label: "D" })).toBe("date");
     expect(exportKind({ kind: "instant", label: "I" })).toBe("datetime");
     expect(exportKind(KIND)).toBe("text");
-    expect(exportKind(YEAR)).toBe("text");
+    // None: a number in the general format, so 2019 is never "2.019".
+    expect(exportKind(YEAR)).toBeUndefined();
   });
 
-  test("should write an ungrouped integer as text that reads back (a year)", () => {
+  test("should write an ungrouped integer as a number that reads back (a year)", () => {
     const cell = writeCell(YEAR, 2019);
-    expect(cell).toBe("2019");
-    expect(read(YEAR, cell as string)).toMatchObject({ value: 2019 });
+    expect(cell).toBe(2019);
+    expect(read(YEAR, cell as number)).toMatchObject({ value: 2019 });
     expect(writeCell(SHELF, 2019)).toBe(2019);
+  });
+
+  test("should put a year in the file as a number without a group separator", () => {
+    const record = defineRecord({
+      id: "car",
+      module: "cars",
+      class: "main",
+      terms: { one: "car", many: "car.plural" },
+      fields: {
+        name: { kind: "text", label: "Ad", required: true },
+        year: YEAR,
+        shelf: SHELF,
+      },
+      title: "name",
+      list: {
+        columns: [{ field: "year" }, { field: "shelf" }],
+        defaultSort: { field: "year", direction: "asc" },
+      },
+    } as never);
+    const table = recordExportTable(record, [{ year: 2024, shelf: 2024 }], {
+      refTexts: () => new Map(),
+    });
+    expect(table.columns).toEqual([
+      { header: "Yıl" },
+      { header: "Raf", kind: "integer" },
+    ]);
+    const file = writeXlsx([
+      {
+        name: table.name,
+        columns: [...table.columns],
+        rows: table.rows.map((row) => [...row]),
+      },
+    ]);
+    const sheet = listZip(file).get("xl/worksheets/sheet1.xml") as Parameters<
+      typeof extractZip
+    >[1];
+    // No style at all: Excel's general format. The shelf's groups by three.
+    expect(extractZip(file, sheet).toString()).toMatch(
+      /<c r="A2"><v>2024<\/v><\/c><c r="B2" s="\d+"><v>2024</u
+    );
+    const read = readSpreadsheet(file, "a.xlsx");
+    expect(read.ok && read.sheets[0]?.rows[1]).toEqual([2024, 2024]);
   });
 });
